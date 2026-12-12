@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { fetchHealth, fetchStatsSummary } from './api.js';
 import LearnPage from './pages/LearnPage.jsx';
+import PracticePage from './pages/PracticePage.jsx';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage.jsx';
 
 const NAV_ITEMS = [
@@ -20,6 +21,7 @@ export default function App() {
   const [health, setHealth] = useState(null);
   const [summary, setSummary] = useState(null);
   const [statusError, setStatusError] = useState('');
+  const [practiceSeedWordIds, setPracticeSeedWordIds] = useState([]);
 
   useEffect(() => {
     const onHashChange = () => setRoute(getRouteFromHash());
@@ -62,7 +64,10 @@ export default function App() {
     );
   }
 
-  function navigate(nextKey) {
+  function navigate(nextKey, options = {}) {
+    if (Array.isArray(options.seedWordIds) && options.seedWordIds.length > 0) {
+      setPracticeSeedWordIds(options.seedWordIds);
+    }
     window.location.hash = `#/${nextKey}`;
   }
 
@@ -115,15 +120,11 @@ export default function App() {
         {route === 'learn' ? (
           <LearnPage summary={summary} onSummaryUpdate={handleSummaryUpdate} onNavigate={navigate} />
         ) : route === 'practice' ? (
-          <ModulePlaceholderPage
-            badge="计划于 v0.3 上线"
-            title="脱图实战与 AI 串词微短文"
-            subtitle="背完一组词后隐藏情景配图，用六级语境填空 + AI 实时串词短文检验真实阅读掌握度。"
-            milestones={[
-              '无图六级真题风格语境填空测验，答错自动收录进错词本',
-              '一键将本组 5–8 个词串联成六级微短文，支持划词释义与中英切换',
-              '内置免 Key 智能串词引擎，同时支持填入自定义大模型 API 实时定制主题',
-            ]}
+          <PracticePage
+            summary={summary}
+            seedWordIds={practiceSeedWordIds}
+            onSummaryUpdate={handleSummaryUpdate}
+            onNavigate={navigate}
           />
         ) : route === 'mistakes' ? (
           <ModulePlaceholderPage

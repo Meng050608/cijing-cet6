@@ -67,3 +67,38 @@ export function updateSettings(patch) {
     body: JSON.stringify(patch),
   });
 }
+
+export function fetchSettings() {
+  return apiRequest('/api/settings');
+}
+
+export function fetchPracticeCandidates({ count = 5, source = 'studied', topic = '' } = {}) {
+  const params = new URLSearchParams();
+  if (count) params.set('count', String(count));
+  if (source) params.set('source', source);
+  if (topic && topic !== '全部') params.set('topic', topic);
+  const qs = params.toString();
+  return apiRequest(`/api/practice/candidates${qs ? `?${qs}` : ''}`);
+}
+
+export function submitPracticeQuiz({ mode = 'choice', topic = '', answers = [] } = {}) {
+  return apiRequest('/api/practice/quiz', {
+    method: 'POST',
+    body: JSON.stringify({ mode, topic, answers }),
+  });
+}
+
+export function generatePracticePassage({ wordIds = [], theme = 'auto', engine } = {}) {
+  return apiRequest('/api/practice/passage', {
+    method: 'POST',
+    body: JSON.stringify({ wordIds, theme, ...(engine ? { engine } : {}) }),
+  });
+}
+
+export function fetchStudySessions({ type = 'all', limit = 20 } = {}) {
+  const params = new URLSearchParams();
+  if (type) params.set('type', type);
+  if (limit) params.set('limit', String(limit));
+  const qs = params.toString();
+  return apiRequest(`/api/sessions${qs ? `?${qs}` : ''}`);
+}

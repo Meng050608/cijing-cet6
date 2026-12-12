@@ -810,10 +810,15 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                 </button>
                 <button
                   type="button"
-                  className="btn btn--ghost"
-                  onClick={() => onNavigate && onNavigate('practice')}
+                  className="btn btn--subtle"
+                  onClick={() =>
+                    onNavigate &&
+                    onNavigate('practice', {
+                      seedWordIds: uniqueRoundWords.slice(0, 8).map((w) => w.wordId),
+                    })
+                  }
                 >
-                  脱图实战预告 (v0.3) →
+                  去脱图实战 / AI 串词 →
                 </button>
               </div>
             </div>
