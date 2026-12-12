@@ -151,10 +151,23 @@ router.put('/settings', (req, res) => {
     });
   }
 
-  const nextLearnerName =
-    body.learnerName !== undefined
-      ? String(body.learnerName).trim().slice(0, 24) || '六级备考同学'
-      : current?.learner_name || '六级备考同学';
+  let nextLearnerName = current?.learner_name || '六级备考同学';
+  if (body.learnerName !== undefined) {
+    const trimmed = String(body.learnerName).trim();
+    if (!trimmed) {
+      return res.status(400).json({
+        ok: false,
+        error: { code: 'EMPTY_LEARNER_NAME', message: '学习称呼不能为空，请输入 1–20 个字符' },
+      });
+    }
+    if (trimmed.length > 20) {
+      return res.status(400).json({
+        ok: false,
+        error: { code: 'LEARNER_NAME_TOO_LONG', message: '学习称呼长度请控制在 20 个字符以内' },
+      });
+    }
+    nextLearnerName = trimmed;
+  }
 
   const nowStr = formatLocalDateTime(new Date());
 

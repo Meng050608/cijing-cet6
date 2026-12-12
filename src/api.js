@@ -54,6 +54,13 @@ export function submitWordReview(wordId, rating) {
   });
 }
 
+export function restoreWordReview(wordId, snapshot) {
+  return apiRequest(`/api/words/${wordId}/restore`, {
+    method: 'POST',
+    body: JSON.stringify({ snapshot }),
+  });
+}
+
 export function updateSettings(patch) {
   return apiRequest('/api/settings', {
     method: 'PUT',

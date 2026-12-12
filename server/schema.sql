@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   daily_goal INTEGER NOT NULL DEFAULT 10,            -- 每日背词目标数
   accent TEXT NOT NULL DEFAULT 'us',                 -- 发音偏好：us(美音) / uk(英音)
   ai_mode TEXT NOT NULL DEFAULT 'builtin',           -- AI 引擎模式：builtin / custom_llm
-  llm_base_url TEXT NOT NULL DEFAULT '',             -- 可选 OpenAI 兼容接口地址
+  llm_base_url TEXT NOT NULL DEFAULT '',             -- 可选标准大模型兼容接口地址
   llm_model TEXT NOT NULL DEFAULT '',                -- 可选自定义模型名称
   llm_api_key TEXT NOT NULL DEFAULT '',              -- 可选 API Key（仅本地保存，不向前端明文回传）
   updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')) -- 最后更新时间

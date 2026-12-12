@@ -222,6 +222,17 @@ router.post('/:id/review', (req, res) => {
     });
   }
 
+  const previousSnapshot = {
+    status: existing.status || 'new',
+    familiarity: Number(existing.familiarity || 0),
+    reviewCount: Number(existing.review_count || 0),
+    mistakeCount: Number(existing.mistake_count || 0),
+    intervalDays: Number(existing.interval_days || 0),
+    easeFactor: Number(existing.ease_factor || 2.5),
+    lastReviewedAt: existing.last_reviewed_at || null,
+    nextReviewAt: existing.next_review_at || null,
+  };
+
   const now = new Date();
   const computed = computeSm2Review(existing, rating, now);
 
@@ -275,25 +286,117 @@ router.post('/:id/review', (req, res) => {
     data: {
       word: mapWordDto(updatedRow, { now }),
       sm2: computed.meta,
+      previousSnapshot,
       summary: getStatsSummary(),
     },
   });
 });
 
-// 词库总览检索接口（支持关键词、话题与掌握状态筛选）
+// 撤销误触评分：将指定单词的记忆进度回滚到评分前快照
+router.post('/:id/restore', (req, res) => {
+  const wordId = Number(req.params.id);
+  if (!Number.isInteger(wordId) || wordId <= 0) {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'INVALID_WORD_ID', message: '单词 ID 格式不正确' },
+    });
+  }
+
+  const snap = req.body?.snapshot;
+  if (!snap || typeof snap !== 'object') {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'INVALID_SNAPSHOT', message: '缺少有效的进度回滚快照' },
+    });
+  }
+
+  const status = String(snap.status || 'new');
+  if (!['new', 'learning', 'fuzzy', 'mastered'].includes(status)) {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'INVALID_STATUS', message: '快照状态值不合法' },
+    });
+  }
+
+  const familiarity = Math.max(0, Math.min(100, Math.round(Number(snap.familiarity || 0))));
+  const reviewCount = Math.max(0, Math.round(Number(snap.reviewCount || 0)));
+  const mistakeCount = Math.max(0, Math.round(Number(snap.mistakeCount || 0)));
+  const intervalDays = Math.max(0, Number(snap.intervalDays || 0));
+  const easeFactor = Math.max(1.3, Math.min(3.0, Number(snap.easeFactor || 2.5)));
+  const lastReviewedAt = snap.lastReviewedAt ? String(snap.lastReviewedAt) : null;
+  const nextReviewAt = snap.nextReviewAt ? String(snap.nextReviewAt) : null;
+
+  const wordExists = db.prepare('SELECT id FROM words WHERE id = ?').get(wordId);
+  if (!wordExists) {
+    return res.status(404).json({
+      ok: false,
+      error: { code: 'WORD_NOT_FOUND', message: '未找到对应单词记录' },
+    });
+  }
+
+  db.prepare(`
+    UPDATE word_progress
+    SET status = @status,
+        familiarity = @familiarity,
+        review_count = @review_count,
+        mistake_count = @mistake_count,
+        interval_days = @interval_days,
+        ease_factor = @ease_factor,
+        last_reviewed_at = @last_reviewed_at,
+        next_review_at = @next_review_at
+    WHERE word_id = @word_id
+  `).run({
+    word_id: wordId,
+    status,
+    familiarity,
+    review_count: reviewCount,
+    mistake_count: mistakeCount,
+    interval_days: intervalDays,
+    ease_factor: easeFactor,
+    last_reviewed_at: lastReviewedAt,
+    next_review_at: nextReviewAt,
+  });
+
+  const restoredRow = db.prepare(`
+    SELECT
+      w.*,
+      p.status, p.familiarity, p.review_count, p.mistake_count,
+      p.interval_days, p.ease_factor, p.last_reviewed_at, p.next_review_at
+    FROM words w
+    JOIN word_progress p ON p.word_id = w.id
+    WHERE w.id = ?
+  `).get(wordId);
+
+  return res.json({
+    ok: true,
+    data: {
+      word: mapWordDto(restoredRow, { now: new Date() }),
+      summary: getStatsSummary(),
+    },
+  });
+});
+
+// 词库总览检索接口（支持关键词、话题与掌握状态筛选，并对 LIKE 通配符安全转义）
 router.get('/', (req, res) => {
   const now = new Date();
   const nowStr = formatLocalDateTime(now);
-  const search = String(req.query.search || '').trim();
+  const rawSearch = String(req.query.search || '').trim();
+  if (rawSearch.length > 50) {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'SEARCH_TOO_LONG', message: '搜索关键词长度请控制在 50 个字符以内' },
+    });
+  }
+  const escapedSearch = rawSearch.replace(/[\\%_]/g, '\\$&');
   const topic = String(req.query.topic || '').trim();
   const statusFilter = String(req.query.status || '').trim();
 
   const clauses = [];
   const params = [];
 
-  if (search) {
-    clauses.push('(w.word LIKE ? OR w.meaning_zh LIKE ?)');
-    params.push(`%${search}%`, `%${search}%`);
+  if (escapedSearch) {
+    clauses.push("(w.word LIKE ? ESCAPE '\\' OR w.meaning_zh LIKE ? ESCAPE '\\')");
+    params.push(`%${escapedSearch}%`, `%${escapedSearch}%`);
   }
   if (topic && topic !== '全部') {
     clauses.push('w.topic = ?');

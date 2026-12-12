@@ -39,6 +39,9 @@ function shutdown(exitCode = 0) {
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
-console.log('正在启动「词境 CET-6」前后端开发服务...');
-startProcess('后端 API', [path.join(rootDir, 'server', 'index.js')]);
+console.log('正在启动「词境 CET-6」前后端开发服务（后端已开启 server/ 热重启）...');
+startProcess('后端 API', [
+  `--watch-path=${path.join(rootDir, 'server')}`,
+  path.join(rootDir, 'server', 'index.js'),
+]);
 startProcess('前端 Vite', [viteBin]);

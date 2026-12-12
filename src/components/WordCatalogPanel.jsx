@@ -12,7 +12,12 @@ const STATUS_FILTERS = [
   { key: 'mastered', label: '已掌握' },
 ];
 
-export default function WordCatalogPanel({ accent, onToggleAccent, onReviewSuccess }) {
+export default function WordCatalogPanel({
+  accent,
+  onToggleAccent,
+  onReviewSuccess,
+  onSpeechUnsupported,
+}) {
   const [words, setWords] = useState([]);
   const [topics, setTopics] = useState(['全部']);
   const [selectedTopic, setSelectedTopic] = useState('全部');
@@ -79,9 +84,10 @@ export default function WordCatalogPanel({ accent, onToggleAccent, onReviewSucce
     <div className="catalog-stack">
       <div className="toolbar-card">
         <form className="search-row" onSubmit={handleSearchSubmit}>
-          <input
+                  <input
             type="text"
             className="text-input"
+            maxLength={50}
             placeholder="搜索 60 词库中的英文词或中文释义（如 procrastinate / 拖延 / 碳排放）..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -242,7 +248,11 @@ export default function WordCatalogPanel({ accent, onToggleAccent, onReviewSucce
                     <button
                       type="button"
                       className="btn btn--subtle"
-                      onClick={() => speakText(activeWord.word, accent)}
+                      onClick={() => {
+                        if (!speakText(activeWord.word, accent) && onSpeechUnsupported) {
+                          onSpeechUnsupported();
+                        }
+                      }}
                     >
                       朗读发音
                     </button>
@@ -300,7 +310,11 @@ export default function WordCatalogPanel({ accent, onToggleAccent, onReviewSucce
                   <button
                     type="button"
                     className="btn btn--ghost btn--sm"
-                    onClick={() => speakText(activeWord.exampleEn, accent, 0.96)}
+                    onClick={() => {
+                      if (!speakText(activeWord.exampleEn, accent, 0.96) && onSpeechUnsupported) {
+                        onSpeechUnsupported();
+                      }
+                    }}
                   >
                     朗读例句
                   </button>

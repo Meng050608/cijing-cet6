@@ -6,7 +6,7 @@
   "description": "词境 CET-6 — 面向大学生六级备考的 AI 语境背词与脱图实战工具",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "dev:server": "node server/index.js",
+    "dev:server": "node --watch-path=server server/index.js",
     "dev:client": "vite",
     "build": "vite build",
     "start": "node server/index.js"

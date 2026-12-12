@@ -93,13 +93,20 @@ export default function App() {
 
           <div className={`status-pill ${statusError ? 'status-pill--err' : 'status-pill--ok'}`}>
             <span className="status-dot" />
-            {statusError
-              ? '后端未连接'
-              : summary
-                ? `SQLite · ${summary.totalWords} 词 · 今日 ${summary.reviewedToday}/${summary.dailyGoal}`
-                : health
-                  ? `SQLite 已就绪 · ${health.totalWords} 词`
-                  : '连接后端中...'}
+            {statusError ? (
+              '后端未连接'
+            ) : summary ? (
+              <>
+                <span>SQLite · {summary.totalWords} 词</span>
+                <span className="status-pill__extra">
+                  · 今日 {summary.reviewedToday}/{summary.dailyGoal}
+                </span>
+              </>
+            ) : health ? (
+              `SQLite · ${health.totalWords} 词`
+            ) : (
+              '连接中...'
+            )}
           </div>
         </div>
       </header>
