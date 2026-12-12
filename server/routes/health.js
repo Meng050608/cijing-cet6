@@ -1,30 +1,14 @@
 import { Router } from 'express';
 import { db, getDbFilePath } from '../db.js';
+import { formatLocalDate, formatLocalDateTime } from '../sm2.js';
 
 const router = Router();
 
-router.get('/health', (_req, res) => {
-  const countRow = db.prepare('SELECT COUNT(*) AS count FROM words').get();
-  const settingsRow = db.prepare('SELECT learner_name, daily_goal, accent, ai_mode FROM app_settings WHERE id = 1').get();
+export function getStatsSummary() {
+  const now = new Date();
+  const nowStr = formatLocalDateTime(now);
+  const todayStr = formatLocalDate(now);
 
-  res.json({
-    ok: true,
-    data: {
-      service: 'cijing-cet6-api',
-      version: '0.1.0',
-      nodeVersion: process.version,
-      sqliteReady: true,
-      dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
-      totalWords: Number(countRow?.count || 0),
-      learnerName: settingsRow?.learner_name || '六级备考同学',
-      dailyGoal: Number(settingsRow?.daily_goal || 10),
-      aiMode: settingsRow?.ai_mode || 'builtin',
-      timestamp: new Date().toISOString(),
-    },
-  });
-});
-
-router.get('/stats/summary', (_req, res) => {
   const statusRows = db.prepare(`
     SELECT status, COUNT(*) AS count
     FROM word_progress
@@ -39,25 +23,163 @@ router.get('/stats/summary', (_req, res) => {
   }
 
   const totalWords = counts.new + counts.learning + counts.fuzzy + counts.mastered;
+  const studiedWords = counts.learning + counts.fuzzy + counts.mastered;
+
   const mistakeCount = Number(
     db.prepare('SELECT COUNT(*) AS count FROM word_progress WHERE mistake_count > 0 OR status = ?').get('fuzzy')?.count || 0
   );
   const sessionsCount = Number(
     db.prepare('SELECT COUNT(*) AS count FROM study_sessions').get()?.count || 0
   );
-  const settings = db.prepare('SELECT learner_name, daily_goal, accent, ai_mode FROM app_settings WHERE id = 1').get();
+  const reviewedToday = Number(
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM word_progress
+      WHERE last_reviewed_at IS NOT NULL AND substr(last_reviewed_at, 1, 10) = ?
+    `).get(todayStr)?.count || 0
+  );
+  const dueCount = Number(
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM word_progress
+      WHERE status != 'new' AND next_review_at IS NOT NULL AND next_review_at <= ?
+    `).get(nowStr)?.count || 0
+  );
+  const avgRow = db.prepare(`
+    SELECT AVG(familiarity) AS avg_fam
+    FROM word_progress
+    WHERE status != 'new'
+  `).get();
+  const avgFamiliarity = studiedWords > 0 ? Math.round(Number(avgRow?.avg_fam || 0)) : 0;
+
+  const settings = db.prepare(`
+    SELECT learner_name, daily_goal, accent, ai_mode, llm_base_url, llm_model, llm_api_key
+    FROM app_settings
+    WHERE id = 1
+  `).get();
+
+  const dailyGoal = Number(settings?.daily_goal || 10);
+
+  return {
+    totalWords,
+    studiedWords,
+    ...counts,
+    mistakeCount,
+    sessionsCount,
+    reviewedToday,
+    dueCount,
+    remainingDailyGoal: Math.max(0, dailyGoal - reviewedToday),
+    avgFamiliarity,
+    learnerName: settings?.learner_name || '六级备考同学',
+    dailyGoal,
+    accent: settings?.accent || 'us',
+    aiMode: settings?.ai_mode || 'builtin',
+    hasApiKey: Boolean(settings?.llm_api_key && settings.llm_api_key.trim()),
+  };
+}
+
+router.get('/health', (_req, res) => {
+  const summary = getStatsSummary();
 
   res.json({
     ok: true,
     data: {
-      totalWords,
-      ...counts,
-      mistakeCount,
-      sessionsCount,
-      learnerName: settings?.learner_name || '六级备考同学',
-      dailyGoal: Number(settings?.daily_goal || 10),
-      accent: settings?.accent || 'us',
-      aiMode: settings?.ai_mode || 'builtin',
+      service: 'cijing-cet6-api',
+      version: '0.2.0',
+      nodeVersion: process.version,
+      sqliteReady: true,
+      dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
+      totalWords: summary.totalWords,
+      dueCount: summary.dueCount,
+      reviewedToday: summary.reviewedToday,
+      learnerName: summary.learnerName,
+      dailyGoal: summary.dailyGoal,
+      accent: summary.accent,
+      aiMode: summary.aiMode,
+      timestamp: new Date().toISOString(),
+    },
+  });
+});
+
+router.get('/stats/summary', (_req, res) => {
+  res.json({
+    ok: true,
+    data: getStatsSummary(),
+  });
+});
+
+router.get('/settings', (_req, res) => {
+  const row = db.prepare(`
+    SELECT learner_name, daily_goal, accent, ai_mode, llm_base_url, llm_model, llm_api_key, updated_at
+    FROM app_settings
+    WHERE id = 1
+  `).get();
+
+  res.json({
+    ok: true,
+    data: {
+      learnerName: row?.learner_name || '六级备考同学',
+      dailyGoal: Number(row?.daily_goal || 10),
+      accent: row?.accent || 'us',
+      aiMode: row?.ai_mode || 'builtin',
+      llmBaseUrl: row?.llm_base_url || '',
+      llmModel: row?.llm_model || '',
+      hasApiKey: Boolean(row?.llm_api_key && row.llm_api_key.trim()),
+      updatedAt: row?.updated_at || null,
+    },
+  });
+});
+
+router.put('/settings', (req, res) => {
+  const body = req.body || {};
+  const current = db.prepare('SELECT * FROM app_settings WHERE id = 1').get();
+
+  const nextDailyGoal =
+    body.dailyGoal !== undefined ? Number(body.dailyGoal) : Number(current?.daily_goal || 10);
+  if (!Number.isInteger(nextDailyGoal) || nextDailyGoal < 5 || nextDailyGoal > 30) {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'INVALID_DAILY_GOAL', message: '每日背词目标需为 5 到 30 之间的整数' },
+    });
+  }
+
+  const nextAccent = body.accent !== undefined ? String(body.accent) : current?.accent || 'us';
+  if (!['us', 'uk'].includes(nextAccent)) {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'INVALID_ACCENT', message: '发音偏好仅支持美音（us）或英音（uk）' },
+    });
+  }
+
+  const nextLearnerName =
+    body.learnerName !== undefined
+      ? String(body.learnerName).trim().slice(0, 24) || '六级备考同学'
+      : current?.learner_name || '六级备考同学';
+
+  const nowStr = formatLocalDateTime(new Date());
+
+  db.prepare(`
+    UPDATE app_settings
+    SET learner_name = @learner_name,
+        daily_goal = @daily_goal,
+        accent = @accent,
+        updated_at = @updated_at
+    WHERE id = 1
+  `).run({
+    learner_name: nextLearnerName,
+    daily_goal: nextDailyGoal,
+    accent: nextAccent,
+    updated_at: nowStr,
+  });
+
+  return res.json({
+    ok: true,
+    data: {
+      learnerName: nextLearnerName,
+      dailyGoal: nextDailyGoal,
+      accent: nextAccent,
+      updatedAt: nowStr,
+      summary: getStatsSummary(),
     },
   });
 });
