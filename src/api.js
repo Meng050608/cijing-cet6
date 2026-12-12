@@ -1,0 +1,38 @@
+export async function apiRequest(path, options = {}) {
+  const response = await fetch(path, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error(`接口返回格式异常（HTTP ${response.status}）`);
+  }
+
+  if (!response.ok || !payload?.ok) {
+    throw new Error(payload?.error?.message || `请求失败（HTTP ${response.status}）`);
+  }
+
+  return payload.data;
+}
+
+export function fetchHealth() {
+  return apiRequest('/api/health');
+}
+
+export function fetchStatsSummary() {
+  return apiRequest('/api/stats/summary');
+}
+
+export function fetchWords({ search = '', topic = '' } = {}) {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set('search', search.trim());
+  if (topic && topic !== '全部') params.set('topic', topic);
+  const qs = params.toString();
+  return apiRequest(`/api/words${qs ? `?${qs}` : ''}`);
+}
