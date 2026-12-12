@@ -29,10 +29,34 @@ export function fetchStatsSummary() {
   return apiRequest('/api/stats/summary');
 }
 
-export function fetchWords({ search = '', topic = '' } = {}) {
+export function fetchWords({ search = '', topic = '', status = '' } = {}) {
   const params = new URLSearchParams();
   if (search.trim()) params.set('search', search.trim());
   if (topic && topic !== '全部') params.set('topic', topic);
+  if (status && status !== 'all') params.set('status', status);
   const qs = params.toString();
   return apiRequest(`/api/words${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchStudyQueue({ limit, topic = '', mode = 'mixed' } = {}) {
+  const params = new URLSearchParams();
+  if (limit) params.set('limit', String(limit));
+  if (topic && topic !== '全部') params.set('topic', topic);
+  if (mode) params.set('mode', mode);
+  const qs = params.toString();
+  return apiRequest(`/api/words/queue${qs ? `?${qs}` : ''}`);
+}
+
+export function submitWordReview(wordId, rating) {
+  return apiRequest(`/api/words/${wordId}/review`, {
+    method: 'POST',
+    body: JSON.stringify({ rating }),
+  });
+}
+
+export function updateSettings(patch) {
+  return apiRequest('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  });
 }

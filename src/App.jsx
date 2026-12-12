@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { fetchHealth, fetchStatsSummary } from './api.js';
-import LearnPreviewPage from './pages/LearnPreviewPage.jsx';
+import LearnPage from './pages/LearnPage.jsx';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage.jsx';
 
 const NAV_ITEMS = [
@@ -45,6 +45,23 @@ export default function App() {
     };
   }, []);
 
+  function handleSummaryUpdate(nextSummary) {
+    if (!nextSummary) return;
+    setSummary(nextSummary);
+    setHealth((prev) =>
+      prev
+        ? {
+            ...prev,
+            totalWords: nextSummary.totalWords,
+            dueCount: nextSummary.dueCount,
+            reviewedToday: nextSummary.reviewedToday,
+            dailyGoal: nextSummary.dailyGoal,
+            accent: nextSummary.accent,
+          }
+        : prev
+    );
+  }
+
   function navigate(nextKey) {
     window.location.hash = `#/${nextKey}`;
   }
@@ -78,16 +95,18 @@ export default function App() {
             <span className="status-dot" />
             {statusError
               ? '后端未连接'
-              : health
-                ? `SQLite 已就绪 · ${health.totalWords} 词`
-                : '连接后端中...'}
+              : summary
+                ? `SQLite · ${summary.totalWords} 词 · 今日 ${summary.reviewedToday}/${summary.dailyGoal}`
+                : health
+                  ? `SQLite 已就绪 · ${health.totalWords} 词`
+                  : '连接后端中...'}
           </div>
         </div>
       </header>
 
       <main className="main-content">
         {route === 'learn' ? (
-          <LearnPreviewPage summary={summary} />
+          <LearnPage summary={summary} onSummaryUpdate={handleSummaryUpdate} onNavigate={navigate} />
         ) : route === 'practice' ? (
           <ModulePlaceholderPage
             badge="计划于 v0.3 上线"
