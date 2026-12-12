@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { initDatabase } from './db.js';
 import healthRouter from './routes/health.js';
 import wordsRouter from './routes/words.js';
+import practiceRouter from './routes/practice.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -20,6 +21,7 @@ app.use(express.json({ limit: '1mb' }));
 // 业务路由
 app.use('/api', healthRouter);
 app.use('/api/words', wordsRouter);
+app.use('/api', practiceRouter);
 
 // API 404 统一错误格式
 app.use('/api', (_req, res) => {

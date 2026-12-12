@@ -7,10 +7,12 @@ import { SEED_WORDS } from './seedWords.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const dataDir = path.join(rootDir, 'data');
-const dbPath = path.join(dataDir, 'cijing.db');
+const dbPath = process.env.CIJING_DB_PATH
+  ? path.resolve(process.env.CIJING_DB_PATH)
+  : path.join(dataDir, 'cijing.db');
 const schemaPath = path.join(__dirname, 'schema.sql');
 
-fs.mkdirSync(dataDir, { recursive: true });
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 export const db = new DatabaseSync(dbPath);
 db.exec('PRAGMA foreign_keys = ON;');

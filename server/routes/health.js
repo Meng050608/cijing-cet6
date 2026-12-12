@@ -85,7 +85,7 @@ router.get('/health', (_req, res) => {
     ok: true,
     data: {
       service: 'cijing-cet6-api',
-      version: '0.2.0',
+      version: '0.3.0',
       nodeVersion: process.version,
       sqliteReady: true,
       dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
@@ -169,6 +169,52 @@ router.put('/settings', (req, res) => {
     nextLearnerName = trimmed;
   }
 
+  const nextAiMode =
+    body.aiMode !== undefined ? String(body.aiMode).trim() : current?.ai_mode || 'builtin';
+  if (!['builtin', 'custom_llm'].includes(nextAiMode)) {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'INVALID_AI_MODE', message: 'AI 串词引擎模式仅支持 builtin 或 custom_llm' },
+    });
+  }
+
+  let nextBaseUrl = current?.llm_base_url || '';
+  if (body.llmBaseUrl !== undefined) {
+    const trimmedUrl = String(body.llmBaseUrl).trim();
+    if (trimmedUrl && !/^https?:\/\/.+/i.test(trimmedUrl)) {
+      return res.status(400).json({
+        ok: false,
+        error: { code: 'INVALID_LLM_URL', message: '接口地址需以 http:// 或 https:// 开头' },
+      });
+    }
+    if (trimmedUrl.length > 200) {
+      return res.status(400).json({
+        ok: false,
+        error: { code: 'LLM_URL_TOO_LONG', message: '接口地址长度请控制在 200 个字符以内' },
+      });
+    }
+    nextBaseUrl = trimmedUrl;
+  }
+
+  let nextModel = current?.llm_model || '';
+  if (body.llmModel !== undefined) {
+    const trimmedModel = String(body.llmModel).trim();
+    if (trimmedModel.length > 80) {
+      return res.status(400).json({
+        ok: false,
+        error: { code: 'LLM_MODEL_TOO_LONG', message: '模型名称长度请控制在 80 个字符以内' },
+      });
+    }
+    nextModel = trimmedModel;
+  }
+
+  let nextApiKey = current?.llm_api_key || '';
+  if (body.clearApiKey === true) {
+    nextApiKey = '';
+  } else if (typeof body.llmApiKey === 'string' && body.llmApiKey.trim()) {
+    nextApiKey = body.llmApiKey.trim();
+  }
+
   const nowStr = formatLocalDateTime(new Date());
 
   db.prepare(`
@@ -176,12 +222,20 @@ router.put('/settings', (req, res) => {
     SET learner_name = @learner_name,
         daily_goal = @daily_goal,
         accent = @accent,
+        ai_mode = @ai_mode,
+        llm_base_url = @llm_base_url,
+        llm_model = @llm_model,
+        llm_api_key = @llm_api_key,
         updated_at = @updated_at
     WHERE id = 1
   `).run({
     learner_name: nextLearnerName,
     daily_goal: nextDailyGoal,
     accent: nextAccent,
+    ai_mode: nextAiMode,
+    llm_base_url: nextBaseUrl,
+    llm_model: nextModel,
+    llm_api_key: nextApiKey,
     updated_at: nowStr,
   });
 
@@ -191,6 +245,10 @@ router.put('/settings', (req, res) => {
       learnerName: nextLearnerName,
       dailyGoal: nextDailyGoal,
       accent: nextAccent,
+      aiMode: nextAiMode,
+      llmBaseUrl: nextBaseUrl,
+      llmModel: nextModel,
+      hasApiKey: Boolean(nextApiKey),
       updatedAt: nowStr,
       summary: getStatsSummary(),
     },
