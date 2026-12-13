@@ -1,6 +1,6 @@
 {
   "name": "cijing-cet6",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "词境 CET-6 — 面向大学生六级备考的 AI 语境背词与脱图实战工具",
@@ -9,9 +9,12 @@
     "dev:server": "node --watch-path=server server/index.js",
     "dev:client": "vite",
     "build": "vite build",
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "mcp": "node mcp/server.js",
+    "mcp:verify": "node scripts/verify-mcp.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "express": "^4.21.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
