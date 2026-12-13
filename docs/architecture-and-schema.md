@@ -1,4 +1,4 @@
-# 词境 CET-6 · 需求架构、角色边界与数据字典（v0.4）
+# 词境 CET-6 · 需求架构、角色边界与数据字典（v0.5）
 
 ## 1. 一句话产品定位
 面向备考大学英语六级（CET-6）的在校大学生，针对传统图文背词类应用“弹窗广告多、容易记图不记词、脱离六级真题语境、错词缺乏辨析”四大痛点，重做一套**零广告、原创轻量 SVG 情景助记 + 两阶段主动回忆与遗忘曲线 + 脱图语境实战**的本地化智能背词工具。
@@ -16,7 +16,7 @@
 | 角色名称 | 使用入口 | 允许的操作 | 禁止 / 拦截的边界 |
 | :--- | :--- | :--- | :--- |
 | **备考学生（本地主角色）** | 浏览器前端（桌面端 / 手机端） | 浏览与多维检索 60 词库；拉取今日背词队列；执行“认识/模糊/忘记”评分与撤销重评；修改本地学习称呼、每日目标（5–30 词）与美/英音偏好；执行脱图测验与查看学习看板 | 非法参数（空称呼、目标 `<5` 或 `>30`、超长检索词、非法评分枚举）均由前后端双重拦截并给出中文提示；不可通过接口删除底层核心词库 |
-| **AI 智能体（MCP 工具角色，v0.5）** | 本地 MCP Server 协议调用 | 受控读取待复习队列、查询学习统计、按受控工具写入打卡结果、触发语境微短文生成 | 仅暴露受控业务 Tool，不暴露任意 SQL 执行权限，禁止删除词表或读取明文自定义密钥 |
+| **AI 智能体（MCP 工具角色，v0.5 已落地）** | 本地 `mcp/server.js`（stdio MCP 协议） | 受控调用 5 个业务 Tool（查待复习队列、按 SM-2 写入抽考打卡、读错词易混词、生成 `ai_source=mcp` 六级微短文、查学习统计）与 2 个只读 Resource | 仅暴露受控业务 Tool，不暴露任意 SQL 执行权限，禁止删除词表或读取明文 `llm_api_key` |
 
 ## 3. 页面与接口映射（Hash 路由，共 4 个核心页面）
 
@@ -25,7 +25,7 @@
 | 今日背词 | `#/learn`（默认首页） | 原创 SVG 情景助记 + 遮图自测 + 两阶段主动回忆 + SM-2 评分/撤销落库 + 本地计划设置 + 60 词库总览 | `GET /api/words/queue`, `POST /api/words/:id/review`, `POST /api/words/:id/restore`, `GET /api/words`, `GET/PUT /api/settings` | **v0.2 已完成** |
 | 脱图实战与 AI 串词 | `#/practice` | 隐藏配图做六级语境选词/拼写填空（联动 SM-2 与错词本）+ 双引擎将 3–8 个词编织为可划词精读的六级微短文 + 历史回看 | `GET /api/practice/candidates`, `POST /api/practice/quiz`, `POST /api/practice/passage`, `GET /api/sessions` | **v0.3 已完成** |
 | 错词本 & AI 教练 | `#/mistakes` | 汇总待攻克错词/模糊词 + 双引擎 AI 易混词对比辨析表 + 秒辨微测验 + 错词专项重练攻克 | `GET /api/mistakes`, `POST /api/mistakes/:id/coach`, `POST /api/mistakes/retry` | **v0.4 已完成** |
-| 学习看板与设置 | `#/stats` | 六大话题掌握分布可视化、SM-2 复习排期、实战重练轨迹、本地偏好与兼容接口配置、MCP 状态预览 | `GET /api/stats/dashboard`, `GET /api/stats/summary`, `GET /api/health`, `GET/PUT /api/settings` | **v0.4 已完成（v0.5 接入 MCP）** |
+| 学习看板与设置 | `#/stats` | 六大话题掌握分布可视化、SM-2 复习排期、实战重练轨迹、本地偏好与兼容接口配置、MCP 状态与一键复制接入配置 | `GET /api/stats/dashboard`, `GET /api/stats/summary`, `GET /api/health`, `GET/PUT /api/settings` | **v0.5 已完成** |
 
 ## 4. SM-2 单词记忆状态流转规则
 

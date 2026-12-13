@@ -1,7 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { db, getDbFilePath } from '../db.js';
 import { formatLocalDate, formatLocalDateTime } from '../sm2.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const mcpEntryAbsPath = path.resolve(__dirname, '../../mcp/server.js');
 const router = Router();
 
 export function getStatsSummary() {
@@ -85,7 +90,7 @@ router.get('/health', (_req, res) => {
     ok: true,
     data: {
       service: 'cijing-cet6-api',
-      version: '0.4.0',
+      version: '0.5.0',
       nodeVersion: process.version,
       sqliteReady: true,
       dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
@@ -245,6 +250,25 @@ router.get('/stats/dashboard', (_req, res) => {
     `).get()?.count || 0
   );
 
+  const mcpSessionsCount = Number(
+    db.prepare("SELECT COUNT(*) AS count FROM study_sessions WHERE ai_source = 'mcp'").get()
+      ?.count || 0
+  );
+  const mcpReady = fs.existsSync(mcpEntryAbsPath);
+  const normalizedMcpPath = mcpEntryAbsPath.replace(/\\/g, '/');
+  const clientConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        'cijing-cet6': {
+          command: 'node',
+          args: [normalizedMcpPath],
+        },
+      },
+    },
+    null,
+    2
+  );
+
   return res.json({
     ok: true,
     data: {
@@ -257,14 +281,24 @@ router.get('/stats/dashboard', (_req, res) => {
       upcomingReviews,
       recentSessions,
       mcpStatus: {
+        enabled: mcpReady,
+        serverName: 'cijing-cet6-mcp',
+        version: '0.5.0',
+        entryFile: 'mcp/server.js',
         dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
-        plannedVersion: 'v0.5',
+        mcpSessionsCount,
+        verifyCommand: 'npm run mcp:verify',
+        clientConfigJson,
         readyTools: [
-          'get_due_words（查询今日待复习六级词）',
+          'get_due_words（查询今日待复习与新词首学队列）',
           'record_word_review（按 SM-2 写入智能体抽考打卡结果）',
-          'get_mistake_words（读取待攻克错词与易混词）',
-          'generate_cet6_passage（触发六级串词微短文生成并入库）',
-          'get_learning_stats（读取掌握分布与学习进度）',
+          'get_mistake_words（读取待攻克错词与易混词对照信息）',
+          'generate_cet6_passage（生成六级串词微短文并标记 ai_source=mcp 入库）',
+          'get_learning_stats（读取掌握分布与实时学习统计，绝不暴露密钥）',
+        ],
+        resources: [
+          'cijing://stats/summary（本地 SQLite 学习统计摘要 JSON）',
+          'cijing://words/catalog（60 词核心词库与掌握状态索引 JSON）',
         ],
       },
     },

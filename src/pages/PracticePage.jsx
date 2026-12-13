@@ -1289,9 +1289,11 @@ export default function PracticePage({
                     <div className="hero-badges">
                       <span className="pill pill--sage">{currentPassage.topic}</span>
                       <span className="pill pill--amber">
-                        {currentPassage.aiSource === 'llm'
-                          ? '标准大模型兼容接口生成'
-                          : '内置免 Key 引擎编织'}
+                        {currentPassage.aiSource === 'mcp'
+                          ? 'MCP 智能体调用生成'
+                          : currentPassage.aiSource === 'llm'
+                            ? '标准大模型兼容接口生成'
+                            : '内置免 Key 引擎编织'}
                       </span>
                       <span className="muted-text">
                         记录 #{currentPassage.id} · {formatShortTime(currentPassage.createdAt)}
@@ -1531,7 +1533,12 @@ export default function PracticePage({
 
                       {isPassage ? (
                         <span className="pill pill--neutral">
-                          {s.aiSource === 'llm' ? '兼容大模型' : '内置免 Key 引擎'} · {s.total} 词
+                          {s.aiSource === 'mcp'
+                            ? 'MCP 智能体生成'
+                            : s.aiSource === 'llm'
+                              ? '兼容大模型'
+                              : '内置免 Key 引擎'}{' '}
+                          · {s.total} 词
                         </span>
                       ) : (
                         <span

@@ -30,6 +30,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
+  const [mcpCopied, setMcpCopied] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -506,29 +507,83 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
             </div>
           </form>
 
-          {/* MCP 智能体接入状态预览卡（v0.5 加分项 B1 底座） */}
+          {/* MCP 智能体接入与一键配置卡片（v0.5 加分项 B1 已落地） */}
           <div className="card stats-section-card">
             <div className="stats-section-head">
               <div>
                 <div className="hero-badges">
-                  <span className="pill pill--sage">加分项 B1 底座已就绪</span>
+                  <span className="pill pill--sage">
+                    {dashboard?.mcpStatus?.enabled ? 'MCP Server 已就绪 · v0.5' : 'MCP 检测中'}
+                  </span>
                   <span className="pill pill--neutral">
                     共享数据库：{dashboard?.mcpStatus?.dbFile || 'data/cijing.db'}
                   </span>
+                  <span className="pill pill--amber">
+                    MCP 已写入短文：{dashboard?.mcpStatus?.mcpSessionsCount ?? 0} 篇
+                  </span>
                 </div>
                 <h2 className="section-subtitle" style={{ marginTop: 8 }}>
-                  MCP 智能体接入规划（v0.5 即将开放）
+                  MCP 智能体协议接入（加分项 B1）
                 </h2>
                 <p className="muted-text">
-                  下一里程碑将新增本地 MCP Server，与本 Web 应用共享同一份 SQLite 数据库，仅暴露受控业务工具（不开放任意 SQL 执行与密钥读取）：
+                  已通过标准 stdio MCP 协议暴露 5 个受控业务工具与 2 个只读资源，与本 Web 应用共享同一份本地 SQLite 数据库（WAL 模式并发安全；绝不开放任意 SQL 执行，绝不暴露接口密钥）：
+                </p>
+              </div>
+              <button type="button" className="btn btn--sm btn--subtle" onClick={loadAll}>
+                同步智能体写入数据
+              </button>
+            </div>
+
+            <div className="mcp-two-col">
+              <div>
+                <strong className="mcp-col-title">受控业务工具（5 Tools）</strong>
+                <ul className="milestone-list">
+                  {(dashboard?.mcpStatus?.readyTools || []).map((tool) => (
+                    <li key={tool}>{tool}</li>
+                  ))}
+                </ul>
+
+                {(dashboard?.mcpStatus?.resources || []).length > 0 ? (
+                  <>
+                    <strong className="mcp-col-title" style={{ marginTop: 12 }}>
+                      只读资源（2 Resources）
+                    </strong>
+                    <ul className="milestone-list">
+                      {dashboard.mcpStatus.resources.map((resItem) => (
+                        <li key={resItem}>{resItem}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+              </div>
+
+              <div className="mcp-config-box">
+                <div className="mcp-config-box__head">
+                  <strong>标准 MCP 客户端接入配置（stdio）</strong>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--primary"
+                    onClick={() => {
+                      const text = dashboard?.mcpStatus?.clientConfigJson || '';
+                      if (text && navigator.clipboard?.writeText) {
+                        navigator.clipboard.writeText(text).then(() => {
+                          setMcpCopied(true);
+                          setTimeout(() => setMcpCopied(false), 2200);
+                        });
+                      }
+                    }}
+                  >
+                    {mcpCopied ? '已复制 JSON！' : '复制配置 JSON'}
+                  </button>
+                </div>
+                <pre className="mcp-config-pre">
+                  {dashboard?.mcpStatus?.clientConfigJson || ''}
+                </pre>
+                <p className="muted-text" style={{ margin: 0, fontSize: 12.5 }}>
+                  终端一键实测命令：<code>{dashboard?.mcpStatus?.verifyCommand || 'npm run mcp:verify'}</code>
                 </p>
               </div>
             </div>
-            <ul className="milestone-list">
-              {(dashboard?.mcpStatus?.readyTools || []).map((tool) => (
-                <li key={tool}>{tool}</li>
-              ))}
-            </ul>
           </div>
         </div>
       )}

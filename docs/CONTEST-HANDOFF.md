@@ -46,7 +46,7 @@
 ## 6. 本机环境备忘
 - **操作系统**：Windows（PowerShell 5.1，禁止 `&&` 链式命令；因系统 ExecutionPolicy 限制，运行 npm 命令请用 `npm.cmd` 而非 `npm`）
 - **Node.js**：`v26.13.1`，原生支持 `node:sqlite`（`DatabaseSync`，注意命名参数对象不能包含 SQL 未绑定的多余字段）
-- **Git**：已安装（`Git 2.56.1`，已在 `cijing-cet6` 初始化 `main` 分支，已提交 `v0.1`、`v0.2`、`v0.3` 与 `v0.4` 里程碑，待绑定用户 GitHub 远程地址后推送）
+- **Git**：已安装（`Git 2.56.1`，已在 `cijing-cet6` 初始化 `main` 分支，已提交 `v0.1` 至 `v0.5` 全部开发里程碑，待绑定用户 GitHub 远程地址后推送）
 - **一键开发启动**：`node scripts/dev.mjs`（前端 `http://127.0.0.1:5173`，后端 `http://127.0.0.1:3001`，后端已开启 `--watch-path=server` 自动热重启）
 
 ## 7. 当前进度与下一步计划
@@ -72,6 +72,10 @@
 - 在 `server/routes/health.js` 新增 `GET /api/stats/dashboard`，聚合六大六级话题掌握分布、脱图平均正确率、近期 SM-2 复习排期、最近实战重练轨迹与 `v0.5` MCP 工具准备清单
 - 完成 `src/pages/MistakesPage.jsx` 与 `src/pages/StatsPage.jsx` 并在 `src/App.jsx` 正式替换全部占位页，四大主导航闭环全部贯通且完整适配桌面与手机窄屏
 
+### 已完成：v0.5 本地 MCP Server 与智能体跨端联动（加分项 B1 +5 分）
+- 安装官方 `@modelcontextprotocol/sdk`，编写标准 `stdio` 协议服务端 `mcp/server.js`，与 Web 端并发共享 WAL 模式 `data/cijing.db`，严格遵循最小权限边界暴露 5 个受控业务工具（`get_due_words`、`record_word_review`、`get_mistake_words`、`generate_cet6_passage`、`get_learning_stats`）与 2 个只读资源（`cijing://stats/summary`、`cijing://words/catalog`）
+- 升级 `GET /api/stats/dashboard` 与 `StatsPage.jsx` 提供实时 MCP 状态、写入统计与标准客户端 JSON 一键复制；升级 `PracticePage.jsx` 区分展示 **`MCP 智能体生成`** 徽标
+- 编写跨进程真实 MCP 客户端实测脚本 `scripts/verify-mcp.mjs`（`npm run mcp:verify`）并输出完整接入演示手册 `docs/mcp-guide.md`，8 项协议与双端数据同步验收全部通过
+
 ### 后续迭代里程碑
-1. **v0.5（B1 加分 +5）**：实现 `mcp/server.js` 接入同一 SQLite 数据库，实测智能体调用并整理演示脚本
-2. **v1.0（B2 加分 +3 + 交付）**：结合同学试用反馈迭代一轮，撰写完整产品文档、答辩 PPT 大纲与 3–5 分钟录屏脚本，全部推送 GitHub 并准备提交
+1. **v1.0（B2 加分 +3 + 最终交付打包）**：收集 3–5 位同学真实试用反馈并完成一轮优化迭代，撰写五要素完整产品文档、线上答辩 PPT 讲稿大纲与 3–5 分钟演示录屏脚本，全部推送 GitHub 并核验提交清单

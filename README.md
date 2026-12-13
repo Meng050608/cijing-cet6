@@ -8,7 +8,7 @@
 ## AI 辅助说明
 本项目在参赛者明确痛点、数据模型与交互取舍的前提下，借助 AI 编程助手完成了 React + Express + SQLite 前后端代码实现、60 词六级词库与 46 套原创 SVG 矢量插画编写，并由参赛者逐轮验证修改了主动回忆交互、忘记回炉机制、误触撤销回滚及手机窄屏适配（完整判断与迭代记录见 [`docs/iteration-log.md`](docs/iteration-log.md)）。
 
-## 当前版本能力（v0.4）
+## 当前版本能力（v0.5）
 - **60 词原创六级核心词库**：覆盖「心理与生活、校园与规划、科技与创新、学术与社会、环境与生态、经济与管理」六大常考话题（每话题 10 词），包含英/美音标、词根词缀拆解、情景助记、六级语境例句（目标词自动高亮）、脱图填空题干与双易混词辨析。
 - **46 套零额度原创 SVG 矢量情景插画**：纯代码手绘几何风格、无版权风险、不消耗任何生图 API 额度，并内置**「遮图自测」**开关，随时隐藏画面检验是否真正认得单词本身。
 - **核心功能 1 · 今日背词与 SM-2 遗忘曲线闭环（`#/learn`）**：
@@ -24,11 +24,14 @@
   - **错词聚合与待攻克队列**：自动汇总背词标记模糊/忘记及测验答错词，区分「待攻克错词」与「已攻克回流」；
   - **AI 易混词对比教练**：展示目标词与六级高频易混词的结构化对照表（支持逐词朗读）与「易混词秒辨微测验」，支持一键专项重练并写入 `mistake_retry` 持久化记录；
   - **学习数据看板与本地配置中心**：纯 CSS 轻量可视化展示六大话题掌握分布、SM-2 近期复习排期、实战与重练轨迹，并集中管理称呼、每日目标、发音偏好与只写不回显的兼容接口配置。
+- **加分能力 B1 · MCP 智能体协议接入（`mcp/server.js`）**：
+  - 基于官方 `@modelcontextprotocol/sdk` 实现标准 `stdio` MCP Server，与 Web 应用共享同一 WAL 模式本地 SQLite 数据库；
+  - 暴露 5 个受控业务工具（查待复习词、SM-2 抽考打卡、读错词易混词、生成 `ai_source=mcp` 六级微短文、读学习统计）与 2 个只读资源，看板页内置一键复制标准接入配置 JSON 及终端自动化验证命令 `npm run mcp:verify`。
 
 ## 技术栈与目录结构
 - **前端**：React 18 + Vite 6 + 原生 CSS 主题变量（Hash 路由，桌面/手机自适应）
 - **后端**：Express 4 + Node.js 原生 `node:sqlite` 本地文件数据库（统一 `{ ok, data / error }` 响应规范）
-- **扩展（规划于 v0.5）**：MCP Server 智能体工具接入（共享同一 SQLite 数据库）
+- **扩展（v0.5 已落地）**：基于 `@modelcontextprotocol/sdk` 的本地 `stdio` MCP Server（与 Web 端共享同一 SQLite 数据库）
 
 ```text
 src/
@@ -45,10 +48,13 @@ server/
 ├─ passageEngine.js 内置免 Key 六级微短文编织引擎 + 可选标准大模型兼容接口调用器
 ├─ routes/         按业务拆分的健康看板/配置、背词队列、脱图实战与错词教练接口
 └─ vocab/          按六大六级话题拆分的 60 词原创词库分册
+mcp/
+└─ server.js       本地 MCP Server（5 个受控业务工具 + 2 个只读资源，共享 data/cijing.db）
 scripts/
-└─ dev.mjs         一键并发启动前端与后端（后端自动开启 server/ 热重启）
+├─ dev.mjs         一键并发启动前端与后端（后端自动开启 server/ 热重启）
+└─ verify-mcp.mjs  基于官方 MCP Client SDK 的跨进程双端自动化验收脚本
 data/              本地 SQLite 数据库文件（自动生成，已纳入 .gitignore）
-docs/              需求架构与数据字典、AI 辅助迭代实录、赛程交接手册
+docs/              需求架构与数据字典、AI 辅助迭代实录、MCP 接入演示手册、赛程交接手册
 ```
 
 ## 快速启动与验证
@@ -74,6 +80,13 @@ npm start
 ```
 启动后直接访问：`http://127.0.0.1:3001`（由 Express 统一托管前端静态页面与 `/api` 接口）。
 
+### 方式三：一键实测 MCP 智能体协议联动（加分项 B1）
+```bash
+npm run mcp:verify
+```
+（Windows PowerShell 若受策略限制，直接运行 `node scripts/verify-mcp.mjs`。）
+
 ## 相关文档
 - 需求架构、角色边界与完整数据字典：[`docs/architecture-and-schema.md`](docs/architecture-and-schema.md)
 - AI 辅助分工与多轮迭代判断实录：[`docs/iteration-log.md`](docs/iteration-log.md)
+- MCP 智能体接入配置与答辩演示手册：[`docs/mcp-guide.md`](docs/mcp-guide.md)

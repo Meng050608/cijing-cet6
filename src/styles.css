@@ -2554,6 +2554,52 @@ input {
   flex-shrink: 0;
 }
 
+/* ===== v0.5 MCP 接入卡片样式 ===== */
+.mcp-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.mcp-col-title {
+  display: block;
+  font-size: 13.5px;
+  margin-bottom: 8px;
+}
+
+.mcp-config-box {
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mcp-config-box__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.mcp-config-pre {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: #1c2421;
+  color: #e6f2ed;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 @media (max-width: 820px) {
   .desktop-nav {
     display: none;
@@ -2576,7 +2622,8 @@ input {
   .llm-config-grid,
   .passage-reader-layout,
   .mistakes-workspace,
-  .stats-two-col {
+  .stats-two-col,
+  .mcp-two-col {
     grid-template-columns: 1fr;
   }
 
