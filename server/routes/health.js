@@ -85,7 +85,7 @@ router.get('/health', (_req, res) => {
     ok: true,
     data: {
       service: 'cijing-cet6-api',
-      version: '0.3.0',
+      version: '0.4.0',
       nodeVersion: process.version,
       sqliteReady: true,
       dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
@@ -105,6 +105,169 @@ router.get('/stats/summary', (_req, res) => {
   res.json({
     ok: true,
     data: getStatsSummary(),
+  });
+});
+
+router.get('/stats/dashboard', (_req, res) => {
+  const now = new Date();
+  const nowStr = formatLocalDateTime(now);
+  const summary = getStatsSummary();
+
+  // 六大六级常考话题掌握分布
+  const topicRows = db.prepare(`
+    SELECT
+      w.topic,
+      COUNT(*) AS total,
+      SUM(CASE WHEN p.status = 'new' THEN 1 ELSE 0 END) AS new_count,
+      SUM(CASE WHEN p.status = 'learning' THEN 1 ELSE 0 END) AS learning_count,
+      SUM(CASE WHEN p.status = 'fuzzy' THEN 1 ELSE 0 END) AS fuzzy_count,
+      SUM(CASE WHEN p.status = 'mastered' THEN 1 ELSE 0 END) AS mastered_count,
+      SUM(CASE WHEN (p.mistake_count > 0 OR p.status = 'fuzzy') AND p.status != 'mastered' THEN 1 ELSE 0 END) AS active_mistakes,
+      AVG(CASE WHEN p.status != 'new' THEN p.familiarity ELSE NULL END) AS avg_fam
+    FROM words w
+    JOIN word_progress p ON p.word_id = w.id
+    GROUP BY w.topic
+    ORDER BY MIN(w.id) ASC
+  `).all();
+
+  const topicBreakdown = topicRows.map((row) => {
+    const total = Number(row.total || 0);
+    const mastered = Number(row.mastered_count || 0);
+    const learning = Number(row.learning_count || 0);
+    const fuzzy = Number(row.fuzzy_count || 0);
+    const newCount = Number(row.new_count || 0);
+    const studied = mastered + learning + fuzzy;
+    return {
+      topic: row.topic,
+      total,
+      new: newCount,
+      learning,
+      fuzzy,
+      mastered,
+      studied,
+      activeMistakes: Number(row.active_mistakes || 0),
+      avgFamiliarity: studied > 0 ? Math.round(Number(row.avg_fam || 0)) : 0,
+    };
+  });
+
+  // 实战与串词汇总统计
+  const sessionAggRows = db.prepare(`
+    SELECT
+      session_type,
+      COUNT(*) AS count,
+      SUM(score) AS sum_score,
+      SUM(total) AS sum_total
+    FROM study_sessions
+    GROUP BY session_type
+  `).all();
+
+  const sessionStats = {
+    totalQuizzes: 0,
+    totalPassages: 0,
+    totalMistakeRetries: 0,
+    avgQuizAccuracy: 0,
+  };
+  for (const row of sessionAggRows) {
+    if (row.session_type === 'quiz') {
+      sessionStats.totalQuizzes = Number(row.count || 0);
+      const sumTotal = Number(row.sum_total || 0);
+      sessionStats.avgQuizAccuracy =
+        sumTotal > 0 ? Math.round((Number(row.sum_score || 0) / sumTotal) * 100) : 0;
+    } else if (row.session_type === 'passage') {
+      sessionStats.totalPassages = Number(row.count || 0);
+    } else if (row.session_type === 'mistake_retry') {
+      sessionStats.totalMistakeRetries = Number(row.count || 0);
+    }
+  }
+
+  // 即将到期或已到期的复习排期（最多 6 条）
+  const upcomingRows = db.prepare(`
+    SELECT
+      w.id, w.word, w.pos, w.meaning_zh, w.topic,
+      p.status, p.familiarity, p.next_review_at, p.mistake_count
+    FROM words w
+    JOIN word_progress p ON p.word_id = w.id
+    WHERE p.status != 'new' AND p.next_review_at IS NOT NULL
+    ORDER BY p.next_review_at ASC
+    LIMIT 6
+  `).all();
+
+  const upcomingReviews = upcomingRows.map((row) => ({
+    id: row.id,
+    word: row.word,
+    pos: row.pos,
+    meaningZh: row.meaning_zh,
+    topic: row.topic,
+    status: row.status,
+    familiarity: Number(row.familiarity || 0),
+    mistakeCount: Number(row.mistake_count || 0),
+    nextReviewAt: row.next_review_at,
+    isDue: Boolean(row.next_review_at && row.next_review_at <= nowStr),
+  }));
+
+  // 最近 8 条学习轨迹
+  const wordNameRows = db.prepare('SELECT id, word FROM words').all();
+  const wordNameMap = new Map(wordNameRows.map((w) => [w.id, w.word]));
+  const recentRows = db.prepare(`
+    SELECT id, session_type, word_ids_json, topic, score, total, ai_source, created_at
+    FROM study_sessions
+    ORDER BY id DESC
+    LIMIT 8
+  `).all();
+
+  const recentSessions = recentRows.map((row) => {
+    let words = [];
+    try {
+      const ids = JSON.parse(row.word_ids_json || '[]');
+      if (Array.isArray(ids)) {
+        words = ids.map((id) => wordNameMap.get(Number(id))).filter(Boolean);
+      }
+    } catch {
+      words = [];
+    }
+    return {
+      id: row.id,
+      sessionType: row.session_type,
+      topic: row.topic,
+      score: Number(row.score || 0),
+      total: Number(row.total || 0),
+      aiSource: row.ai_source || 'builtin',
+      words,
+      createdAt: row.created_at,
+    };
+  });
+
+  const activeMistakeCount = Number(
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM word_progress
+      WHERE (mistake_count > 0 OR status = 'fuzzy') AND status != 'mastered'
+    `).get()?.count || 0
+  );
+
+  return res.json({
+    ok: true,
+    data: {
+      summary: {
+        ...summary,
+        activeMistakeCount,
+      },
+      topicBreakdown,
+      sessionStats,
+      upcomingReviews,
+      recentSessions,
+      mcpStatus: {
+        dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
+        plannedVersion: 'v0.5',
+        readyTools: [
+          'get_due_words（查询今日待复习六级词）',
+          'record_word_review（按 SM-2 写入智能体抽考打卡结果）',
+          'get_mistake_words（读取待攻克错词与易混词）',
+          'generate_cet6_passage（触发六级串词微短文生成并入库）',
+          'get_learning_stats（读取掌握分布与学习进度）',
+        ],
+      },
+    },
   });
 });
 
