@@ -87,6 +87,9 @@ npm run mcp:verify
 （Windows PowerShell 若受策略限制，直接运行 `node scripts/verify-mcp.mjs`。）
 
 ## 相关文档
+- 正式参赛《产品文档》（五要素全覆盖）：[`docs/product-doc.md`](docs/product-doc.md)
+- 演示视频分镜与线上答辩 PPT 讲稿大纲：[`docs/defense-and-demo-script.md`](docs/defense-and-demo-script.md)
+- 同学真实试用反馈记录模板（加分项 B2）：[`docs/user-testing-template.md`](docs/user-testing-template.md)
+- MCP 智能体接入配置与答辩演示手册（加分项 B1）：[`docs/mcp-guide.md`](docs/mcp-guide.md)
 - 需求架构、角色边界与完整数据字典：[`docs/architecture-and-schema.md`](docs/architecture-and-schema.md)
 - AI 辅助分工与多轮迭代判断实录：[`docs/iteration-log.md`](docs/iteration-log.md)
-- MCP 智能体接入配置与答辩演示手册：[`docs/mcp-guide.md`](docs/mcp-guide.md)

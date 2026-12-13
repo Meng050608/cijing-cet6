@@ -36,12 +36,13 @@
 - **B3（最高 +2 分）**：用 **GitHub** 记录从 v0.1 到 v1.0 的多轮真实 commit 修改过程。
 
 ## 5. 最终提交材料清单（12 月 28 日 23:59 前）
-- [ ] 可访问体验链接，或可本地运行的作品 + 演示录屏
-- [ ] 产品文档（背景与需求分析、目标用户、功能说明、AI 辅助说明、迭代计划）
-- [ ] 3–5 分钟核心流程演示视频（含 MCP 智能体真实调用片段）
-- [ ] 核心功能截图与主要页面演示
-- [ ] GitHub 代码仓库链接 / 压缩包（含启动说明 + 多轮迭代 commit）
-- [ ] 3–5 位同学的脱敏试用反馈与数据
+- [x] 可本地一键运行的完整作品（`v0.5` 全四页闭环 + `npm run mcp:verify`）
+- [x] 产品文档五要素完整版（[`docs/product-doc.md`](product-doc.md)）
+- [x] 3–5 分钟演示视频分镜脚本与 10 页答辩 PPT 讲稿大纲（[`docs/defense-and-demo-script.md`](defense-and-demo-script.md)）
+- [x] MCP 智能体接入配置与实操手册（[`docs/mcp-guide.md`](mcp-guide.md)）
+- [ ] 录制 3–5 分钟核心流程演示视频与核心页面截图
+- [ ] 收集 3–5 位同学脱敏试用反馈并完成一轮 `v1.0` 优化（模板已备好：[`docs/user-testing-template.md`](user-testing-template.md)）
+- [ ] 将本地多轮迭代提交推送至 GitHub 仓库并核对链接
 
 ## 6. 本机环境备忘
 - **操作系统**：Windows（PowerShell 5.1，禁止 `&&` 链式命令；因系统 ExecutionPolicy 限制，运行 npm 命令请用 `npm.cmd` 而非 `npm`）
