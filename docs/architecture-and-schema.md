@@ -1,4 +1,4 @@
-# 词境 CET-6 · 需求架构、角色边界与数据字典（v0.3）
+# 词境 CET-6 · 需求架构、角色边界与数据字典（v0.4）
 
 ## 1. 一句话产品定位
 面向备考大学英语六级（CET-6）的在校大学生，针对传统图文背词类应用“弹窗广告多、容易记图不记词、脱离六级真题语境、错词缺乏辨析”四大痛点，重做一套**零广告、原创轻量 SVG 情景助记 + 两阶段主动回忆与遗忘曲线 + 脱图语境实战**的本地化智能背词工具。
@@ -24,8 +24,8 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 今日背词 | `#/learn`（默认首页） | 原创 SVG 情景助记 + 遮图自测 + 两阶段主动回忆 + SM-2 评分/撤销落库 + 本地计划设置 + 60 词库总览 | `GET /api/words/queue`, `POST /api/words/:id/review`, `POST /api/words/:id/restore`, `GET /api/words`, `GET/PUT /api/settings` | **v0.2 已完成** |
 | 脱图实战与 AI 串词 | `#/practice` | 隐藏配图做六级语境选词/拼写填空（联动 SM-2 与错词本）+ 双引擎将 3–8 个词编织为可划词精读的六级微短文 + 历史回看 | `GET /api/practice/candidates`, `POST /api/practice/quiz`, `POST /api/practice/passage`, `GET /api/sessions` | **v0.3 已完成** |
-| 错词本 & AI 教练 | `#/mistakes` | 汇总错词/模糊词 + AI 易混词对比辨析 + 错词专项重练 | `GET /api/mistakes`, `POST /api/mistakes/:id/coach` | 规划于 v0.4 |
-| 学习看板与设置 | `#/stats` | 展示掌握分布、历史短文回看、可选外部大模型兼容接口配置与 MCP 状态 | `GET /api/stats/summary`, `GET /api/health`, `GET/PUT /api/settings` | 基础接口已通，看板页 v0.4–v0.5 完善 |
+| 错词本 & AI 教练 | `#/mistakes` | 汇总待攻克错词/模糊词 + 双引擎 AI 易混词对比辨析表 + 秒辨微测验 + 错词专项重练攻克 | `GET /api/mistakes`, `POST /api/mistakes/:id/coach`, `POST /api/mistakes/retry` | **v0.4 已完成** |
+| 学习看板与设置 | `#/stats` | 六大话题掌握分布可视化、SM-2 复习排期、实战重练轨迹、本地偏好与兼容接口配置、MCP 状态预览 | `GET /api/stats/dashboard`, `GET /api/stats/summary`, `GET /api/health`, `GET/PUT /api/settings` | **v0.4 已完成（v0.5 接入 MCP）** |
 
 ## 4. SM-2 单词记忆状态流转规则
 

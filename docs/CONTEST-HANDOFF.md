@@ -46,7 +46,7 @@
 ## 6. 本机环境备忘
 - **操作系统**：Windows（PowerShell 5.1，禁止 `&&` 链式命令；因系统 ExecutionPolicy 限制，运行 npm 命令请用 `npm.cmd` 而非 `npm`）
 - **Node.js**：`v26.13.1`，原生支持 `node:sqlite`（`DatabaseSync`，注意命名参数对象不能包含 SQL 未绑定的多余字段）
-- **Git**：已安装（`Git 2.56.1`，已在 `cijing-cet6` 初始化 `main` 分支，已提交 `v0.1`、`v0.2` 与 `v0.3` 里程碑，待绑定用户 GitHub 远程地址后推送）
+- **Git**：已安装（`Git 2.56.1`，已在 `cijing-cet6` 初始化 `main` 分支，已提交 `v0.1`、`v0.2`、`v0.3` 与 `v0.4` 里程碑，待绑定用户 GitHub 远程地址后推送）
 - **一键开发启动**：`node scripts/dev.mjs`（前端 `http://127.0.0.1:5173`，后端 `http://127.0.0.1:3001`，后端已开启 `--watch-path=server` 自动热重启）
 
 ## 7. 当前进度与下一步计划
@@ -67,7 +67,11 @@
 - 内置**免 Key 60 词六级学术子句编织引擎**（离线毫秒级输出两段式六级议论短文与精准中译），同时扩展 `PUT /api/settings` 支持本地保存可选**标准大模型兼容接口**配置（密钥绝不明文回传前端）
 - 完成 `src/pages/PracticePage.jsx` 三子视图（脱图语境填空 / AI 串词微短文划词精读器 / 实战与短文历史记录），并与 `LearnPage` 本轮结算页实现跨页词组一键带入联动
 
+### 已完成：v0.4 错词本 & AI 易混词对比教练 + 学习数据看板（核心功能 3）
+- 新增 `server/routes/mistakes.js`，实现 `GET /api/mistakes`（区分 `active` 待攻克与 `all` 全部历史错词，支持话题/关键词检索与三维度排序）、`POST /api/mistakes/:id/coach`（双引擎 AI 易混词对照表 + 秒辨微测验）与 `POST /api/mistakes/retry`（单题攻克或批量错词专项重练，同步更新 SM-2 状态并落库 `study_sessions` 的 `mistake_retry` 类型）
+- 在 `server/routes/health.js` 新增 `GET /api/stats/dashboard`，聚合六大六级话题掌握分布、脱图平均正确率、近期 SM-2 复习排期、最近实战重练轨迹与 `v0.5` MCP 工具准备清单
+- 完成 `src/pages/MistakesPage.jsx` 与 `src/pages/StatsPage.jsx` 并在 `src/App.jsx` 正式替换全部占位页，四大主导航闭环全部贯通且完整适配桌面与手机窄屏
+
 ### 后续迭代里程碑
-1. **v0.4（核心功能 3）**：错词本 + AI 易混词对比教练 + 学习看板 + 本地偏好配置 + 三态提示与手机窄屏全面打磨
-2. **v0.5（B1 加分 +5）**：实现 `mcp/server.js` 接入同一 SQLite 数据库，实测智能体调用并整理演示脚本
-3. **v1.0（B2 加分 +3 + 交付）**：结合同学试用反馈迭代一轮，撰写完整产品文档、答辩 PPT 大纲与 3–5 分钟录屏脚本，全部推送 GitHub 并准备提交
+1. **v0.5（B1 加分 +5）**：实现 `mcp/server.js` 接入同一 SQLite 数据库，实测智能体调用并整理演示脚本
+2. **v1.0（B2 加分 +3 + 交付）**：结合同学试用反馈迭代一轮，撰写完整产品文档、答辩 PPT 大纲与 3–5 分钟录屏脚本，全部推送 GitHub 并准备提交

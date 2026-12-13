@@ -102,3 +102,31 @@ export function fetchStudySessions({ type = 'all', limit = 20 } = {}) {
   const qs = params.toString();
   return apiRequest(`/api/sessions${qs ? `?${qs}` : ''}`);
 }
+
+export function fetchMistakes({ scope = 'active', sort = 'mistakes', topic = '', search = '' } = {}) {
+  const params = new URLSearchParams();
+  if (scope) params.set('scope', scope);
+  if (sort) params.set('sort', sort);
+  if (topic && topic !== '全部') params.set('topic', topic);
+  if (search.trim()) params.set('search', search.trim());
+  const qs = params.toString();
+  return apiRequest(`/api/mistakes${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchMistakeCoach(wordId, { engine } = {}) {
+  return apiRequest(`/api/mistakes/${wordId}/coach`, {
+    method: 'POST',
+    body: JSON.stringify(engine ? { engine } : {}),
+  });
+}
+
+export function submitMistakeRetry({ results = [], topic = '错词易混辨析重练' } = {}) {
+  return apiRequest('/api/mistakes/retry', {
+    method: 'POST',
+    body: JSON.stringify({ results, topic }),
+  });
+}
+
+export function fetchDashboardStats() {
+  return apiRequest('/api/stats/dashboard');
+}
