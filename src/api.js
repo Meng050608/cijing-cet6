@@ -1,4 +1,20 @@
+import { handleBrowserApi, resetBrowserDemoStore } from './localEngine.js';
+
+export function isBrowserStandaloneMode() {
+  if (import.meta.env?.VITE_RUNTIME_MODE === 'browser') return true;
+  if (typeof window !== 'undefined' && window.location?.protocol === 'file:') return true;
+  return false;
+}
+
+export function resetBrowserDemoData() {
+  return resetBrowserDemoStore();
+}
+
 export async function apiRequest(path, options = {}) {
+  if (isBrowserStandaloneMode()) {
+    return handleBrowserApi(path, options);
+  }
+
   const response = await fetch(path, {
     headers: {
       'Content-Type': 'application/json',

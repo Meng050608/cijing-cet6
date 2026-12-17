@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   fetchDashboardStats,
   fetchSettings,
+  isBrowserStandaloneMode,
+  resetBrowserDemoData,
   updateSettings,
 } from '../api.js';
 import { STATUS_META, formatShortTime } from '../utils/speech.js';
@@ -31,6 +33,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
   const [mcpCopied, setMcpCopied] = useState(false);
+  const browserMode = isBrowserStandaloneMode();
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -146,7 +149,11 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
         <div>
           <div className="hero-badges">
             <span className="pill pill--sage">{s.learnerName || '六级备考同学'} · 本地学习空间</span>
-            <span className="pill pill--neutral">零账号零广告 · SQLite 持久化</span>
+            <span className="pill pill--neutral">
+              {browserMode
+                ? '在线/离线独立体验版 · 浏览器本地存储（各人进度互不干扰）'
+                : '零账号零广告 · SQLite 持久化'}
+            </span>
           </div>
           <h1 className="hero-title">学习数据看板与本地偏好设置</h1>
           <p className="hero-desc">
@@ -502,6 +509,20 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
                   onClick={(e) => handleSaveSettings(e, true)}
                 >
                   清除已保存密钥
+                </button>
+              ) : null}
+              {browserMode ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => {
+                    const freshSummary = resetBrowserDemoData();
+                    if (onSummaryUpdate) onSummaryUpdate(freshSummary);
+                    setSaveSuccess('已重置本机浏览器演示进度，可重新体验首学流程');
+                    loadAll();
+                  }}
+                >
+                  重置本机演示进度
                 </button>
               ) : null}
             </div>

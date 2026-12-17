@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { fetchHealth, fetchStatsSummary } from './api.js';
+import { fetchHealth, fetchStatsSummary, isBrowserStandaloneMode } from './api.js';
 import LearnPage from './pages/LearnPage.jsx';
 import PracticePage from './pages/PracticePage.jsx';
 import MistakesPage from './pages/MistakesPage.jsx';
@@ -103,13 +103,20 @@ export default function App() {
               '后端未连接'
             ) : summary ? (
               <>
-                <span>SQLite · {summary.totalWords} 词</span>
+                <span>
+                  {health?.runtimeMode === 'offline_file'
+                    ? '离线体验版'
+                    : isBrowserStandaloneMode() || health?.runtimeMode === 'browser_demo'
+                      ? '在线体验版'
+                      : 'SQLite'}{' '}
+                  · {summary.totalWords} 词
+                </span>
                 <span className="status-pill__extra">
                   · 今日 {summary.reviewedToday}/{summary.dailyGoal}
                 </span>
               </>
             ) : health ? (
-              `SQLite · ${health.totalWords} 词`
+              `${isBrowserStandaloneMode() ? '在线体验版' : 'SQLite'} · ${health.totalWords} 词`
             ) : (
               '连接中...'
             )}
