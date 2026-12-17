@@ -8,7 +8,7 @@
 ## AI 辅助说明
 本项目在参赛者明确痛点、数据模型与交互取舍的前提下，借助 AI 编程助手完成了 React + Express + SQLite 前后端代码实现、60 词六级词库与 46 套原创 SVG 矢量插画编写，并由参赛者逐轮验证修改了主动回忆交互、忘记回炉机制、误触撤销回滚及手机窄屏适配（完整判断与迭代记录见 [`docs/iteration-log.md`](docs/iteration-log.md)）。
 
-## 当前版本能力（v0.5）
+## 当前版本能力（v0.6）
 - **60 词原创六级核心词库**：覆盖「心理与生活、校园与规划、科技与创新、学术与社会、环境与生态、经济与管理」六大常考话题（每话题 10 词），包含英/美音标、词根词缀拆解、情景助记、六级语境例句（目标词自动高亮）、脱图填空题干与双易混词辨析。
 - **46 套零额度原创 SVG 矢量情景插画**：纯代码手绘几何风格、无版权风险、不消耗任何生图 API 额度，并内置**「遮图自测」**开关，随时隐藏画面检验是否真正认得单词本身。
 - **核心功能 1 · 今日背词与 SM-2 遗忘曲线闭环（`#/learn`）**：
@@ -27,6 +27,10 @@
 - **加分能力 B1 · MCP 智能体协议接入（`mcp/server.js`）**：
   - 基于官方 `@modelcontextprotocol/sdk` 实现标准 `stdio` MCP Server，与 Web 应用共享同一 WAL 模式本地 SQLite 数据库；
   - 暴露 5 个受控业务工具（查待复习词、SM-2 抽考打卡、读错词易混词、生成 `ai_source=mcp` 六级微短文、读学习统计）与 2 个只读资源，看板页内置一键复制标准接入配置 JSON 及终端自动化验证命令 `npm run mcp:verify`。
+- **三栖运行与零门槛体验架构（`v0.6` 新增）**：
+  - **本地全栈模式**：运行 `npm run dev` 或 `npm start`，直连真实 Express + SQLite（`data/cijing.db`）+ MCP Server；
+  - **线上公开体验版（GitHub Pages 自动部署）**：内置 `.github/workflows/deploy-pages.yml`，推送 `main` 后自动发布永久免费 HTTPS 体验链接；复用同一套 60 词库、SM-2 算法与微短文引擎，按访问者浏览器独立持久化（多人同时测试互不串数据）；
+  - **离线单文件体验版**：运行 `npm run build:offline` 一键生成 `体验版/词境CET6-离线体验版.html`（约 419 KB，零外部资源依赖，双击即可离线体验）。
 
 ## 技术栈与目录结构
 - **前端**：React 18 + Vite 6 + 原生 CSS 主题变量（Hash 路由，桌面/手机自适应）
@@ -51,8 +55,14 @@ server/
 mcp/
 └─ server.js       本地 MCP Server（5 个受控业务工具 + 2 个只读资源，共享 data/cijing.db）
 scripts/
-├─ dev.mjs         一键并发启动前端与后端（后端自动开启 server/ 热重启）
-└─ verify-mcp.mjs  基于官方 MCP Client SDK 的跨进程双端自动化验收脚本
+├─ dev.mjs            一键并发启动前端与后端（后端自动开启 server/ 热重启）
+├─ build-pages.mjs    跨平台构建 GitHub Pages 线上公开体验版
+├─ build-offline.mjs  构建零依赖单文件离线 HTML（输出至 体验版/）
+└─ verify-mcp.mjs     基于官方 MCP Client SDK 的跨进程双端自动化验收脚本
+体验版/
+└─ 词境CET6-离线体验版.html  双击即可离线运行的完整单文件体验版
+.github/workflows/
+└─ deploy-pages.yml   推送 main 分支自动发布至 GitHub Pages
 data/              本地 SQLite 数据库文件（自动生成，已纳入 .gitignore）
 docs/              需求架构与数据字典、AI 辅助迭代实录、MCP 接入演示手册、赛程交接手册
 ```
@@ -85,6 +95,10 @@ npm start
 npm run mcp:verify
 ```
 （Windows PowerShell 若受策略限制，直接运行 `node scripts/verify-mcp.mjs`。）
+
+### 方式四：零安装离线体验 & GitHub Pages 发布
+- **离线单文件双击体验**：直接用 Chrome / Edge 双击打开 [`体验版/词境CET6-离线体验版.html`](体验版/词境CET6-离线体验版.html)（修改源码后运行 `npm run build:offline` 重新生成）。
+- **一键发布公开体验链接**：推送到 GitHub 并在仓库 `Settings → Pages` 将 Source 设为 **GitHub Actions**，即自动构建发布永久 HTTPS 公开体验地址。
 
 ## 相关文档
 - 正式参赛《产品文档》（五要素全覆盖）：[`docs/product-doc.md`](docs/product-doc.md)

@@ -78,5 +78,9 @@
 - 升级 `GET /api/stats/dashboard` 与 `StatsPage.jsx` 提供实时 MCP 状态、写入统计与标准客户端 JSON 一键复制；升级 `PracticePage.jsx` 区分展示 **`MCP 智能体生成`** 徽标
 - 编写跨进程真实 MCP 客户端实测脚本 `scripts/verify-mcp.mjs`（`npm run mcp:verify`）并输出完整接入演示手册 `docs/mcp-guide.md`，8 项协议与双端数据同步验收全部通过
 
+### 已完成：v0.6 三栖运行架构（本地 SQLite + GitHub Pages 公开体验 + 离线单文件 HTML）
+- 实现 `src/localEngine.js`，直接复用 `server/seedWords.js`、`server/sm2.js` 与 `server/passageEngine.js`（零数据与算法重复），在公开链接或双击离线 HTML 时自动启用浏览器 `localStorage` 独立存储（每位试用同学与评委进度完全隔离），顶栏如实区分展示 `SQLite` / `在线体验版` / `离线体验版`
+- 配置 `.github/workflows/deploy-pages.yml` 与跨平台脚本 `scripts/build-pages.mjs`（推送 `main` 后自动发布 GitHub Pages 公开 HTTPS 链接），并新增 `scripts/build-offline.mjs` 生成约 `419 KB` 零依赖双击离线单文件 `体验版/词境CET6-离线体验版.html`
+
 ### 后续迭代里程碑
 1. **v1.0（B2 加分 +3 + 最终交付打包）**：收集 3–5 位同学真实试用反馈并完成一轮优化迭代，撰写五要素完整产品文档、线上答辩 PPT 讲稿大纲与 3–5 分钟演示录屏脚本，全部推送 GitHub 并核验提交清单

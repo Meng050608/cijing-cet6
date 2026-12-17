@@ -18,6 +18,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
 const tempDbPath = path.join(rootDir, 'data', '.mcp-verify-temp.db');
 const TEST_PORT = 3097;
 
@@ -72,9 +73,9 @@ const client = new Client(
 try {
   // 1. 启动并发 Web 端 & 连接 MCP Server
   const health = await waitForWebApi();
-  assert.equal(health.version, '0.5.0');
+  assert.equal(health.version, pkg.version);
   await client.connect(transport);
-  console.log('[PASS 1] MCP stdio 协议握手成功，且并发 Web 服务已就绪（v0.5.0）');
+  console.log(`[PASS 1] MCP stdio 协议握手成功，且并发 Web 服务已就绪（v${pkg.version}）`);
 
   // 2. 校验 5 个受控工具与 2 个只读资源
   const { tools } = await client.listTools();
