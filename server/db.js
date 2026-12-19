@@ -22,6 +22,16 @@ export function initDatabase() {
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
 
+  // 兼容旧版已有 SQLite 库：幂等补齐查词入计划扩展列
+  const wordCols = db.prepare('PRAGMA table_info(words)').all().map((c) => c.name);
+  if (!wordCols.includes('is_custom')) {
+    db.exec('ALTER TABLE words ADD COLUMN is_custom INTEGER NOT NULL DEFAULT 0');
+  }
+  const progCols = db.prepare('PRAGMA table_info(word_progress)').all().map((c) => c.name);
+  if (!progCols.includes('pinned_at')) {
+    db.exec('ALTER TABLE word_progress ADD COLUMN pinned_at TEXT');
+  }
+
   // 初始化单例本地设置
   db.prepare(`
     INSERT OR IGNORE INTO app_settings (id, learner_name, daily_goal, accent, ai_mode)

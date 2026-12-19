@@ -55,9 +55,16 @@ export default function App() {
   const [summary, setSummary] = useState(null);
   const [statusError, setStatusError] = useState('');
   const [practiceSeedWordIds, setPracticeSeedWordIds] = useState([]);
+  const [immersiveStudy, setImmersiveStudy] = useState(false);
 
   useEffect(() => {
-    const onHashChange = () => setRoute(getRouteFromHash());
+    const onHashChange = () => {
+      const nextRoute = getRouteFromHash();
+      setRoute(nextRoute);
+      if (nextRoute !== 'learn') {
+        setImmersiveStudy(false);
+      }
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -101,13 +108,19 @@ export default function App() {
     if (Array.isArray(options.seedWordIds) && options.seedWordIds.length > 0) {
       setPracticeSeedWordIds(options.seedWordIds);
     }
+    if (nextKey !== 'learn') {
+      setImmersiveStudy(false);
+    }
     window.location.hash = `#/${nextKey}`;
     window.scrollTo(0, 0);
   }, []);
 
+  const isImmersive = route === 'learn' && immersiveStudy;
+
   return (
-    <div className="app-shell">
-      <header className="topbar">
+    <div className={`app-shell ${isImmersive ? 'app-shell--immersive' : ''}`}>
+      {!isImmersive ? (
+        <header className="topbar">
         <div className="topbar__inner">
           <div className="brand">
             <span className="brand__mark" aria-hidden="true">词</span>
@@ -156,10 +169,17 @@ export default function App() {
           </div>
         </div>
       </header>
+      ) : null}
 
-      <main className="main-content">
+      <main className={`main-content ${isImmersive ? 'main-content--immersive' : ''}`}>
         {route === 'learn' ? (
-          <LearnPage summary={summary} onSummaryUpdate={handleSummaryUpdate} onNavigate={navigate} />
+          <LearnPage
+            summary={summary}
+            immersive={isImmersive}
+            onImmersiveChange={setImmersiveStudy}
+            onSummaryUpdate={handleSummaryUpdate}
+            onNavigate={navigate}
+          />
         ) : route === 'practice' ? (
           <PracticePage
             summary={summary}
@@ -182,19 +202,21 @@ export default function App() {
         )}
       </main>
 
-      <nav className="mobile-nav" aria-label="移动端底部导航">
-        {NAV_ITEMS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={`mobile-nav__btn ${route === item.key ? 'mobile-nav__btn--active' : ''}`}
-            onClick={() => navigate(item.key)}
-          >
-            <NavIcon name={item.key} />
-            <span>{item.shortLabel}</span>
-          </button>
-        ))}
-      </nav>
+      {!isImmersive ? (
+        <nav className="mobile-nav" aria-label="移动端底部导航">
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={`mobile-nav__btn ${route === item.key ? 'mobile-nav__btn--active' : ''}`}
+              onClick={() => navigate(item.key)}
+            >
+              <NavIcon name={item.key} />
+              <span>{item.shortLabel}</span>
+            </button>
+          ))}
+        </nav>
+      ) : null}
     </div>
   );
 }

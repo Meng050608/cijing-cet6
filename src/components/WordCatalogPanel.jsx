@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { fetchWords, isBrowserStandaloneMode, submitWordReview } from '../api.js';
+import {
+  addWordToStudyPlan,
+  fetchWords,
+  isBrowserStandaloneMode,
+  submitWordReview,
+} from '../api.js';
 import {
   STATUS_META,
   formatShortTime,
@@ -11,6 +16,7 @@ import {
 
 const STATUS_FILTERS = [
   { key: 'all', label: '全部状态' },
+  { key: 'plan', label: '计划自选' },
   { key: 'due', label: '已到期' },
   { key: 'new', label: '未学' },
   { key: 'learning', label: '学习中' },
@@ -275,6 +281,25 @@ export default function WordCatalogPanel({
                     </button>
                     <button type="button" className="btn btn--ghost btn--sm" onClick={onToggleAccent}>
                       切{accent === 'us' ? '英音' : '美音'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--sm"
+                      disabled={submitting || activeWord.progress?.isPinned}
+                      onClick={async () => {
+                        try {
+                          const res = await addWordToStudyPlan({ wordId: activeWord.id });
+                          setWords((prev) =>
+                            prev.map((w) => (w.id === res.word.id ? res.word : w))
+                          );
+                          setFeedback(`已将 ${activeWord.word} 插队至今日背词计划第 1 位！`);
+                          if (onReviewSuccess) onReviewSuccess(res.summary);
+                        } catch (err) {
+                          setError(err.message || '加入今日计划失败');
+                        }
+                      }}
+                    >
+                      {activeWord.progress?.isPinned ? '✓ 已排今日首位' : '⚡ 插队今日计划'}
                     </button>
                   </div>
                 </div>

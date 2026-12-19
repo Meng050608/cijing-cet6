@@ -57,6 +57,13 @@ export function getStatsSummary() {
   `).get();
   const avgFamiliarity = studiedWords > 0 ? Math.round(Number(avgRow?.avg_fam || 0)) : 0;
 
+  const customWordsCount = Number(
+    db.prepare('SELECT COUNT(*) AS count FROM words WHERE is_custom = 1').get()?.count || 0
+  );
+  const pinnedPlanCount = Number(
+    db.prepare('SELECT COUNT(*) AS count FROM word_progress WHERE pinned_at IS NOT NULL').get()?.count || 0
+  );
+
   const settings = db.prepare(`
     SELECT learner_name, daily_goal, accent, ai_mode, llm_base_url, llm_model, llm_api_key
     FROM app_settings
@@ -75,6 +82,8 @@ export function getStatsSummary() {
     dueCount,
     remainingDailyGoal: Math.max(0, dailyGoal - reviewedToday),
     avgFamiliarity,
+    customWordsCount,
+    pinnedPlanCount,
     learnerName: settings?.learner_name || '六级备考同学',
     dailyGoal,
     accent: settings?.accent || 'us',
@@ -90,7 +99,7 @@ router.get('/health', (_req, res) => {
     ok: true,
     data: {
       service: 'cijing-cet6-api',
-      version: '1.0.0',
+      version: '1.1.0',
       runtimeMode: 'sqlite_server',
       nodeVersion: process.version,
       sqliteReady: true,
@@ -284,7 +293,7 @@ router.get('/stats/dashboard', (_req, res) => {
       mcpStatus: {
         enabled: mcpReady,
         serverName: 'cijing-cet6-mcp',
-        version: '1.0.0',
+        version: '1.1.0',
         entryFile: 'mcp/server.js',
         dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
         mcpSessionsCount,

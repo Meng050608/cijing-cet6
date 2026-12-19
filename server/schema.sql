@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS words (
   scene_caption TEXT NOT NULL,                       -- 情景画面一句话说明
   confusable_json TEXT NOT NULL DEFAULT '[]',        -- 易混词对比数组 JSON（word / meaning / tip）
   topic TEXT NOT NULL DEFAULT '学术与社会',           -- 所属六级常考话题（科技/校园/社会/环保/经济/心理）
+  is_custom INTEGER NOT NULL DEFAULT 0,              -- 是否为用户查词后主动扩充入计划的超纲/自定义词（0=核心词, 1=自选扩充）
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')) -- 入库时间
 );
 
@@ -32,7 +33,8 @@ CREATE TABLE IF NOT EXISTS word_progress (
   interval_days REAL NOT NULL DEFAULT 0,             -- 当前间隔重复天数
   ease_factor REAL NOT NULL DEFAULT 2.5,             -- SM-2 遗忘曲线难度系数
   last_reviewed_at TEXT,                             -- 最近一次学习/复习时间
-  next_review_at TEXT                                -- 下次建议复习时间
+  next_review_at TEXT,                               -- 下次建议复习时间
+  pinned_at TEXT                                     -- 用户主动查词“加入/插队今日学习计划”的时间戳（优先排入队列首位）
 );
 
 -- 3. 脱图实战与 AI 串词记录表：沉淀每次脱图测验得分与生成的六级微短文

@@ -63,6 +63,27 @@ export function fetchStudyQueue({ limit, topic = '', mode = 'mixed' } = {}) {
   return apiRequest(`/api/words/queue${qs ? `?${qs}` : ''}`);
 }
 
+export function lookupDictionaryWords(query = '') {
+  const params = new URLSearchParams();
+  if (String(query || '').trim()) params.set('q', String(query).trim());
+  const qs = params.toString();
+  return apiRequest(`/api/words/lookup${qs ? `?${qs}` : ''}`);
+}
+
+export function addWordToStudyPlan(payload = {}) {
+  return apiRequest('/api/words/plan', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function removeWordFromStudyPlan(wordId, { removeCustom = true } = {}) {
+  const qs = removeCustom ? '' : '?removeCustom=false';
+  return apiRequest(`/api/words/${wordId}/plan${qs}`, {
+    method: 'DELETE',
+  });
+}
+
 export function submitWordReview(wordId, rating) {
   return apiRequest(`/api/words/${wordId}/review`, {
     method: 'POST',

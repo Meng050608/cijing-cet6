@@ -8,6 +8,7 @@
  * 3. 在本地运行 npm run dev / npm start 时仍自动连接真实 Express + SQLite + MCP 后端。
  */
 import { SEED_WORDS } from '../server/seedWords.js';
+import { EXTENDED_DICT_WORDS } from '../server/vocab/extendedDict.js';
 import {
   VALID_RATINGS,
   computeSm2Review,
@@ -18,15 +19,62 @@ import {
 import { PASSAGE_THEMES, generateMicroPassage } from '../server/passageEngine.js';
 
 const STORAGE_KEY = 'cijing_cet6_browser_store_v1';
+const ALLOWED_TOPICS = [
+  '心理与生活',
+  '校园与规划',
+  '科技与创新',
+  '学术与社会',
+  '环境与生态',
+  '经济与管理',
+];
 
 const WORDS = SEED_WORDS.map((item, idx) => ({
   id: idx + 1,
   ...item,
+  is_custom: 0,
   confusable: Array.isArray(item.confusable) ? item.confusable : [],
   confusable_json: JSON.stringify(item.confusable || []),
 }));
 
 const WORD_BY_ID = new Map(WORDS.map((w) => [w.id, w]));
+
+function getWordList(store) {
+  const custom = Array.isArray(store.customWords) ? store.customWords : [];
+  return [...WORDS, ...custom];
+}
+
+function findWordById(store, id) {
+  if (WORD_BY_ID.has(id)) return WORD_BY_ID.get(id);
+  const custom = Array.isArray(store.customWords) ? store.customWords : [];
+  return custom.find((w) => Number(w.id) === Number(id)) || null;
+}
+
+function mapExtendedPreviewDto(item) {
+  return {
+    word: item.word,
+    phoneticUs: item.phonetic_us,
+    phoneticUk: item.phonetic_uk,
+    pos: item.pos,
+    meaningZh: item.meaning_zh,
+    cefrTag: item.cefr_tag || '超纲高频',
+    rootBreakdown: item.root_breakdown,
+    mnemonic: item.mnemonic,
+    exampleEn: item.example_en,
+    exampleZh: item.example_zh,
+    topic: item.topic || '学术与社会',
+    confusable: item.confusable || [],
+    source: 'extended_dict',
+  };
+}
+
+function buildBlankSentenceFromExample(exampleEn, targetWord) {
+  const escaped = targetWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`\\b${escaped}(?:s|es|ed|d|ing)?\\b`, 'i');
+  if (regex.test(exampleEn)) {
+    return exampleEn.replace(regex, '____');
+  }
+  return `In advanced academic reading, mastering the concept of ____ helps clarify the author's core argument.`;
+}
 
 let memoryFallbackStore = null;
 
@@ -47,6 +95,8 @@ function createDefaultStore() {
   }
   return {
     progressById,
+    customWords: [],
+    nextCustomWordId: 1001,
     sessions: [],
     nextSessionId: 1,
     settings: {
@@ -73,6 +123,8 @@ function loadStore() {
           ...base,
           ...parsed,
           progressById: { ...base.progressById, ...(parsed.progressById || {}) },
+          customWords: Array.isArray(parsed.customWords) ? parsed.customWords : [],
+          nextCustomWordId: Number(parsed.nextCustomWordId || 1001),
           settings: { ...base.settings, ...(parsed.settings || {}) },
           sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
           nextSessionId: Number(parsed.nextSessionId || 1),
@@ -115,12 +167,13 @@ function getRow(store, wordObj) {
     ease_factor: 2.5,
     last_reviewed_at: null,
     next_review_at: null,
+    pinned_at: null,
   };
   return { ...wordObj, ...p };
 }
 
 function getAllRows(store) {
-  return WORDS.map((w) => getRow(store, w));
+  return getWordList(store).map((w) => getRow(store, w));
 }
 
 function mapWordDto(row, { now = new Date(), queueReason = null } = {}) {
@@ -145,6 +198,7 @@ function mapWordDto(row, { now = new Date(), queueReason = null } = {}) {
     sceneKey: row.scene_key,
     sceneCaption: row.scene_caption,
     topic: row.topic,
+    isCustom: Boolean(row.is_custom),
     confusable: row.confusable || [],
     ...(queueReason ? { queueReason } : {}),
     progress: {
@@ -156,6 +210,8 @@ function mapWordDto(row, { now = new Date(), queueReason = null } = {}) {
       easeFactor: Number(row.ease_factor || 2.5),
       lastReviewedAt: row.last_reviewed_at || null,
       nextReviewAt,
+      pinnedAt: row.pinned_at || null,
+      isPinned: Boolean(row.pinned_at),
       isDue,
     },
     reviewPreview: previewSm2Options(row, now),
@@ -192,9 +248,11 @@ function getStatsSummary(store) {
     }
   }
 
-  const totalWords = WORDS.length;
+  const totalWords = rows.length;
   const studiedWords = counts.learning + counts.fuzzy + counts.mastered;
   const avgFamiliarity = studiedWords > 0 ? Math.round(famSum / studiedWords) : 0;
+  const customWordsCount = rows.filter((r) => Boolean(r.is_custom)).length;
+  const pinnedPlanCount = rows.filter((r) => Boolean(r.pinned_at)).length;
   const s = store.settings;
   const dailyGoal = Number(s.daily_goal || 10);
 
@@ -209,6 +267,8 @@ function getStatsSummary(store) {
     dueCount,
     remainingDailyGoal: Math.max(0, dailyGoal - reviewedToday),
     avgFamiliarity,
+    customWordsCount,
+    pinnedPlanCount,
     learnerName: s.learner_name || '六级备考同学',
     dailyGoal,
     accent: s.accent || 'us',
@@ -279,7 +339,7 @@ function hydrateSession(store, row) {
     wordIds = [];
   }
   const words = wordIds
-    .map((id) => WORD_BY_ID.get(id))
+    .map((id) => findWordById(store, id))
     .filter(Boolean)
     .map((w) => {
       const r = getRow(store, w);
@@ -389,7 +449,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const summary = getStatsSummary(store);
     return {
       service: 'cijing-cet6-browser',
-      version: '1.0.0',
+      version: '1.1.0',
       runtimeMode: isOfflineFile ? 'offline_file' : 'browser_demo',
       sqliteReady: false,
       storageLabel: isOfflineFile ? '离线单文件独立存储' : '在线体验版 · 浏览器独立存储',
@@ -525,7 +585,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         enabled: true,
         localOnly: true,
         serverName: 'cijing-cet6-mcp',
-        version: '1.0.0',
+        version: '1.1.0',
         entryFile: 'mcp/server.js',
         dbFile: '本地模式共享 data/cijing.db（当前为浏览器独立体验模式）',
         mcpSessionsCount: store.sessions.filter((s) => s.ai_source === 'mcp').length,
@@ -651,10 +711,17 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const topic = String(searchParams.get('topic') || '').trim();
     const hasTopic = Boolean(topic && topic !== '全部');
     const rawMode = String(searchParams.get('mode') || 'mixed').trim();
-    const mode = ['mixed', 'due', 'new', 'ahead'].includes(rawMode) ? rawMode : 'mixed';
+    const mode = ['mixed', 'plan', 'due', 'new', 'ahead'].includes(rawMode) ? rawMode : 'mixed';
 
     const allRows = getAllRows(store);
     const scoped = hasTopic ? allRows.filter((r) => r.topic === topic) : allRows;
+
+    const pinnedAll = scoped
+      .filter((r) => Boolean(r.pinned_at))
+      .sort(
+        (a, b) =>
+          String(b.pinned_at || '').localeCompare(String(a.pinned_at || '')) || b.id - a.id
+      );
 
     const dueAll = scoped
       .filter((r) => r.status !== 'new' && r.next_review_at && r.next_review_at <= nowStr)
@@ -664,7 +731,9 @@ export async function handleBrowserApi(rawPath, options = {}) {
           a.familiarity - b.familiarity ||
           a.id - b.id
       );
-    const newAll = scoped.filter((r) => r.status === 'new').sort((a, b) => a.id - b.id);
+    const newAll = scoped
+      .filter((r) => r.status === 'new')
+      .sort((a, b) => Number(Boolean(b.is_custom)) - Number(Boolean(a.is_custom)) || a.id - b.id);
     const aheadAll = scoped
       .filter((r) => r.status !== 'new')
       .sort(
@@ -675,16 +744,26 @@ export async function handleBrowserApi(rawPath, options = {}) {
       );
 
     let items = [];
-    if (mode === 'due') {
+    if (mode === 'plan') {
+      items = pinnedAll.slice(0, limit).map((r) => mapWordDto(r, { now, queueReason: 'plan' }));
+    } else if (mode === 'due') {
       items = dueAll.slice(0, limit).map((r) => mapWordDto(r, { now, queueReason: 'due' }));
     } else if (mode === 'new') {
       items = newAll.slice(0, limit).map((r) => mapWordDto(r, { now, queueReason: 'new' }));
     } else if (mode === 'ahead') {
       items = aheadAll.slice(0, limit).map((r) => mapWordDto(r, { now, queueReason: 'ahead' }));
     } else {
-      const dueSlice = dueAll.slice(0, limit);
-      const newSlice = newAll.slice(0, Math.max(0, limit - dueSlice.length));
+      const pinnedSlice = pinnedAll.slice(0, limit);
+      const used = new Set(pinnedSlice.map((r) => r.id));
+      const dueSlice = dueAll
+        .filter((r) => !used.has(r.id))
+        .slice(0, Math.max(0, limit - pinnedSlice.length));
+      for (const r of dueSlice) used.add(r.id);
+      const newSlice = newAll
+        .filter((r) => !used.has(r.id))
+        .slice(0, Math.max(0, limit - pinnedSlice.length - dueSlice.length));
       items = [
+        ...pinnedSlice.map((r) => mapWordDto(r, { now, queueReason: 'plan' })),
         ...dueSlice.map((r) => mapWordDto(r, { now, queueReason: 'due' })),
         ...newSlice.map((r) => mapWordDto(r, { now, queueReason: 'new' })),
       ];
@@ -694,20 +773,249 @@ export async function handleBrowserApi(rawPath, options = {}) {
       .filter((r) => r.status !== 'new' && r.next_review_at && r.next_review_at > nowStr)
       .sort((a, b) => String(a.next_review_at).localeCompare(String(b.next_review_at)))[0];
 
-    const topics = ['全部', ...new Set(WORDS.map((w) => w.topic))];
+    const topics = [...new Set(getWordList(store).map((w) => w.topic))];
 
     return {
       mode,
       topic: hasTopic ? topic : '全部',
       limit,
+      totalPinned: pinnedAll.length,
       totalDue: dueAll.length,
       totalNew: newAll.length,
+      pinnedInQueue: items.filter((i) => i.queueReason === 'plan').length,
       dueInQueue: items.filter((i) => i.queueReason === 'due').length,
       newInQueue: items.filter((i) => i.queueReason === 'new').length,
       nextUpcomingReviewAt: upcoming?.next_review_at || null,
       topics,
       items,
+      meta: {
+        limit,
+        mode,
+        topic: hasTopic ? topic : '全部',
+        dailyGoal: summary.dailyGoal,
+        reviewedToday: summary.reviewedToday,
+        remainingDailyGoal: summary.remainingDailyGoal,
+        pinnedInQueue: items.filter((i) => i.queueReason === 'plan').length,
+        dueInQueue: items.filter((i) => i.queueReason === 'due').length,
+        newInQueue: items.filter((i) => i.queueReason === 'new').length,
+        totalPinned: pinnedAll.length,
+        totalDue: dueAll.length,
+        totalNew: newAll.length,
+        nextUpcomingReviewAt: upcoming?.next_review_at || null,
+      },
       summary,
+    };
+  }
+
+  // 5b. GET /api/words/lookup
+  if (method === 'GET' && pathname === '/api/words/lookup') {
+    const rawQuery = String(searchParams.get('q') || '').trim();
+    if (rawQuery.length > 50) throw new Error('查词输入请控制在 50 个字符以内');
+
+    const allLibraryRows = getAllRows(store).sort(
+      (a, b) =>
+        String(b.pinned_at || '').localeCompare(String(a.pinned_at || '')) ||
+        Number(Boolean(b.is_custom)) - Number(Boolean(a.is_custom)) ||
+        a.id - b.id
+    );
+    const existingWordSet = new Set(allLibraryRows.map((r) => r.word.toLowerCase()));
+    const myPlanWords = allLibraryRows
+      .filter((r) => Boolean(r.pinned_at) || Boolean(r.is_custom))
+      .map((r) => mapWordDto(r, { now }));
+
+    const kw = rawQuery.toLowerCase();
+    if (!kw) {
+      return {
+        query: '',
+        inLibrary: [],
+        extendedMatches: EXTENDED_DICT_WORDS.filter(
+          (item) => !existingWordSet.has(item.word.toLowerCase())
+        )
+          .slice(0, 8)
+          .map(mapExtendedPreviewDto),
+        myPlanWords,
+        canCreateCustom: false,
+        normalizedWord: '',
+      };
+    }
+
+    const inLibrary = allLibraryRows
+      .filter(
+        (r) => r.word.toLowerCase().includes(kw) || r.meaning_zh.toLowerCase().includes(kw)
+      )
+      .sort((a, b) => {
+        const aExact = a.word.toLowerCase() === kw ? 0 : a.word.toLowerCase().startsWith(kw) ? 1 : 2;
+        const bExact = b.word.toLowerCase() === kw ? 0 : b.word.toLowerCase().startsWith(kw) ? 1 : 2;
+        return aExact - bExact || a.id - b.id;
+      })
+      .slice(0, 12)
+      .map((r) => mapWordDto(r, { now }));
+
+    const extendedMatches = EXTENDED_DICT_WORDS.filter(
+      (item) =>
+        !existingWordSet.has(item.word.toLowerCase()) &&
+        (item.word.toLowerCase().includes(kw) || item.meaning_zh.toLowerCase().includes(kw))
+    )
+      .sort((a, b) => {
+        const aExact = a.word.toLowerCase() === kw ? 0 : a.word.toLowerCase().startsWith(kw) ? 1 : 2;
+        const bExact = b.word.toLowerCase() === kw ? 0 : b.word.toLowerCase().startsWith(kw) ? 1 : 2;
+        return aExact - bExact;
+      })
+      .slice(0, 10)
+      .map(mapExtendedPreviewDto);
+
+    const isCleanEnglish = /^[a-zA-Z][a-zA-Z-]{1,30}$/.test(rawQuery);
+    const exactExists =
+      existingWordSet.has(kw) ||
+      EXTENDED_DICT_WORDS.some((item) => item.word.toLowerCase() === kw);
+
+    return {
+      query: rawQuery,
+      inLibrary,
+      extendedMatches,
+      myPlanWords,
+      canCreateCustom: isCleanEnglish && !exactExists,
+      normalizedWord: isCleanEnglish ? kw : '',
+    };
+  }
+
+  // 5c. POST /api/words/plan
+  if (method === 'POST' && pathname === '/api/words/plan') {
+    const rawWordId = body.wordId !== undefined ? Number(body.wordId) : null;
+    const rawWord = String(body.word || '').trim().toLowerCase();
+
+    let existingObj = null;
+    if (Number.isInteger(rawWordId) && rawWordId > 0) {
+      existingObj = findWordById(store, rawWordId);
+    } else if (rawWord) {
+      existingObj = getWordList(store).find((w) => w.word.toLowerCase() === rawWord) || null;
+    }
+
+    if (existingObj) {
+      const prev = getRow(store, existingObj);
+      store.progressById[existingObj.id] = {
+        status: prev.status,
+        familiarity: prev.familiarity,
+        review_count: prev.review_count,
+        mistake_count: prev.mistake_count,
+        interval_days: prev.interval_days,
+        ease_factor: prev.ease_factor,
+        last_reviewed_at: prev.last_reviewed_at,
+        next_review_at: prev.next_review_at,
+        pinned_at: nowStr,
+      };
+      saveStore(store);
+      return {
+        word: mapWordDto(getRow(store, existingObj), { now, queueReason: 'plan' }),
+        addedNew: false,
+        pinnedPriority: true,
+        summary: getStatsSummary(store),
+      };
+    }
+
+    if (!rawWord || !/^[a-zA-Z][a-zA-Z-]{1,30}$/.test(rawWord)) {
+      throw new Error('请输入 2–31 位有效的英文单词');
+    }
+
+    const preset = EXTENDED_DICT_WORDS.find((item) => item.word.toLowerCase() === rawWord);
+    const newId = Number(store.nextCustomWordId || 1001);
+    store.nextCustomWordId = newId + 1;
+
+    let customWordObj = null;
+    if (preset) {
+      customWordObj = {
+        id: newId,
+        ...preset,
+        is_custom: 1,
+        confusable: Array.isArray(preset.confusable) ? preset.confusable : [],
+        confusable_json: JSON.stringify(preset.confusable || []),
+      };
+    } else {
+      const meaningZh = String(body.meaningZh || '').trim();
+      if (!meaningZh || meaningZh.length > 80) {
+        throw new Error('自建超纲词请填写 1–80 字的中文释义');
+      }
+      const pos = String(body.pos || 'n./v.').trim().slice(0, 16) || 'n./v.';
+      const phonetic = String(body.phonetic || `/${rawWord}/`).trim().slice(0, 40);
+      const topic = ALLOWED_TOPICS.includes(body.topic) ? body.topic : '学术与社会';
+      const exampleEn =
+        String(body.exampleEn || '').trim() ||
+        `Careful readers pay special attention to how "${rawWord}" shapes the argument in academic articles.`;
+      const exampleZh =
+        String(body.exampleZh || '').trim() ||
+        `细心的读者在阅读学术文章时会格外留意“${rawWord}（${meaningZh}）”在论证中的关键用法。`;
+
+      customWordObj = {
+        id: newId,
+        word: rawWord,
+        phonetic_us: phonetic,
+        phonetic_uk: phonetic,
+        pos,
+        meaning_zh: meaningZh,
+        cefr_tag: '超纲自选',
+        root_breakdown:
+          String(body.rootBreakdown || '').trim() ||
+          `自选重点词汇：${rawWord}（${pos} ${meaningZh}），已并入六级 SM-2 记忆曲线`,
+        mnemonic:
+          String(body.mnemonic || '').trim() ||
+          `阅读真题遇见的自选重点词：结合语境例句主动回忆「${meaningZh}」。`,
+        example_en: exampleEn,
+        example_zh: exampleZh,
+        blank_sentence: buildBlankSentenceFromExample(exampleEn, rawWord),
+        scene_key: 'academic',
+        scene_caption: `${rawWord}：${meaningZh}`,
+        topic,
+        is_custom: 1,
+        confusable: [],
+        confusable_json: '[]',
+      };
+    }
+
+    store.customWords = [...(store.customWords || []), customWordObj];
+    store.progressById[newId] = {
+      status: 'new',
+      familiarity: 0,
+      review_count: 0,
+      mistake_count: 0,
+      interval_days: 0,
+      ease_factor: 2.5,
+      last_reviewed_at: null,
+      next_review_at: null,
+      pinned_at: nowStr,
+    };
+    saveStore(store);
+
+    return {
+      word: mapWordDto(getRow(store, customWordObj), { now, queueReason: 'plan' }),
+      addedNew: true,
+      pinnedPriority: true,
+      summary: getStatsSummary(store),
+    };
+  }
+
+  // 5d. DELETE /api/words/:id/plan
+  const unplanMatch = pathname.match(/^\/api\/words\/(\d+)\/plan$/);
+  if (method === 'DELETE' && unplanMatch) {
+    const wordId = Number(unplanMatch[1]);
+    const existingObj = findWordById(store, wordId);
+    if (!existingObj) throw new Error('未找到对应的单词记录');
+    const removeCustom = searchParams.get('removeCustom') !== 'false' && Boolean(existingObj.is_custom);
+
+    if (removeCustom) {
+      store.customWords = (store.customWords || []).filter((w) => Number(w.id) !== wordId);
+      delete store.progressById[wordId];
+    } else if (store.progressById[wordId]) {
+      store.progressById[wordId] = {
+        ...store.progressById[wordId],
+        pinned_at: null,
+      };
+    }
+    saveStore(store);
+    return {
+      removedWordId: wordId,
+      word: existingObj.word,
+      deletedCustom: removeCustom,
+      summary: getStatsSummary(store),
     };
   }
 
@@ -719,21 +1027,34 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const status = String(searchParams.get('status') || '').trim();
 
     const kw = search.toLowerCase();
-    const filtered = getAllRows(store).filter((r) => {
-      if (topic && topic !== '全部' && r.topic !== topic) return false;
-      if (status && status !== 'all' && r.status !== status) return false;
-      if (!kw) return true;
-      return (
-        r.word.toLowerCase().includes(kw) ||
-        r.meaning_zh.toLowerCase().includes(kw) ||
-        r.root_breakdown.toLowerCase().includes(kw) ||
-        r.example_en.toLowerCase().includes(kw)
+    const filtered = getAllRows(store)
+      .filter((r) => {
+        if (topic && topic !== '全部' && r.topic !== topic) return false;
+        if (status === 'due') {
+          if (!(r.status !== 'new' && r.next_review_at && r.next_review_at <= nowStr)) return false;
+        } else if (status === 'plan') {
+          if (!r.pinned_at && !r.is_custom) return false;
+        } else if (status && status !== 'all' && r.status !== status) {
+          return false;
+        }
+        if (!kw) return true;
+        return (
+          r.word.toLowerCase().includes(kw) ||
+          r.meaning_zh.toLowerCase().includes(kw) ||
+          r.root_breakdown.toLowerCase().includes(kw) ||
+          r.example_en.toLowerCase().includes(kw)
+        );
+      })
+      .sort(
+        (a, b) =>
+          String(b.pinned_at || '').localeCompare(String(a.pinned_at || '')) ||
+          Number(Boolean(b.is_custom)) - Number(Boolean(a.is_custom)) ||
+          a.id - b.id
       );
-    });
 
     return {
       total: filtered.length,
-      topics: ['全部', ...new Set(WORDS.map((w) => w.topic))],
+      topics: [...new Set(getWordList(store).map((w) => w.topic))],
       items: filtered.map((r) => mapWordDto(r, { now })),
     };
   }
@@ -746,7 +1067,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
     if (!VALID_RATINGS.includes(rating)) {
       throw new Error('评分参数无效，仅支持 know / fuzzy / forget');
     }
-    const wordObj = WORD_BY_ID.get(wordId);
+    const wordObj = findWordById(store, wordId);
     if (!wordObj) throw new Error('未找到对应的词条');
 
     const existing = getRow(store, wordObj);
@@ -759,6 +1080,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       easeFactor: Number(existing.ease_factor || 2.5),
       lastReviewedAt: existing.last_reviewed_at || null,
       nextReviewAt: existing.next_review_at || null,
+      pinnedAt: existing.pinned_at || null,
     };
 
     const computed = computeSm2Review(existing, rating, now);
@@ -771,6 +1093,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       ease_factor: computed.ease_factor,
       last_reviewed_at: computed.last_reviewed_at,
       next_review_at: computed.next_review_at,
+      pinned_at: null,
     };
     saveStore(store);
 
@@ -786,7 +1109,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
   const restoreMatch = pathname.match(/^\/api\/words\/(\d+)\/restore$/);
   if (method === 'POST' && restoreMatch) {
     const wordId = Number(restoreMatch[1]);
-    const wordObj = WORD_BY_ID.get(wordId);
+    const wordObj = findWordById(store, wordId);
     if (!wordObj) throw new Error('未找到对应的词条');
     const snap = body.snapshot;
     if (!snap || typeof snap !== 'object') throw new Error('缺少有效的进度回滚快照');
@@ -800,6 +1123,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       ease_factor: Math.max(1.3, Math.min(3.0, Number(snap.easeFactor || 2.5))),
       last_reviewed_at: snap.lastReviewedAt || null,
       next_review_at: snap.nextReviewAt || null,
+      pinned_at: snap.pinnedAt || null,
     };
     saveStore(store);
 
@@ -901,7 +1225,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
     for (const item of rawAnswers) {
       const wordId = Number(item?.wordId);
-      const wordObj = WORD_BY_ID.get(wordId);
+      const wordObj = findWordById(store, wordId);
       if (!wordObj) throw new Error('答卷中包含不存在的单词 ID');
       if (seen.has(wordId)) continue;
       seen.add(wordId);
@@ -996,7 +1320,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
     if (uniqueIds.length < 3 || uniqueIds.length > 8) {
       throw new Error('请选择 3 到 8 个六级单词来生成串词微短文');
     }
-    const selectedWords = uniqueIds.map((id) => WORD_BY_ID.get(id)).filter(Boolean);
+    const selectedWords = uniqueIds.map((id) => findWordById(store, id)).filter(Boolean);
     if (selectedWords.length !== uniqueIds.length) {
       throw new Error('所选单词中包含无效的词条 ID');
     }
@@ -1114,7 +1438,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
   const coachMatch = pathname.match(/^\/api\/mistakes\/(\d+)\/coach$/);
   if (method === 'POST' && coachMatch) {
     const wordId = Number(coachMatch[1]);
-    const wordObj = WORD_BY_ID.get(wordId);
+    const wordObj = findWordById(store, wordId);
     if (!wordObj) throw new Error('未找到对应的错词记录');
     const row = getRow(store, wordObj);
     const engine = body.engine || store.settings.ai_mode || 'builtin';
@@ -1144,9 +1468,10 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
     for (const item of rawResults) {
       const wordId = Number(item?.wordId);
-      if (!WORD_BY_ID.has(wordId) || seen.has(wordId)) continue;
+      const targetObj = findWordById(store, wordId);
+      if (!targetObj || seen.has(wordId)) continue;
       seen.add(wordId);
-      const row = getRow(store, WORD_BY_ID.get(wordId));
+      const row = getRow(store, targetObj);
       const passed = Boolean(item?.passed);
       if (passed) passedCount += 1;
 
