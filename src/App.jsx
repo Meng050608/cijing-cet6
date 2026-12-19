@@ -71,19 +71,31 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchHealth(), fetchStatsSummary()])
-      .then(([healthData, summaryData]) => {
-        if (!active) return;
-        setHealth(healthData);
-        setSummary(summaryData);
-        setStatusError('');
-      })
-      .catch((err) => {
-        if (!active) return;
-        setStatusError(err.message || '后端连接异常');
-      });
+    const loadInitial = () =>
+      Promise.all([fetchHealth(), fetchStatsSummary()])
+        .then(([healthData, summaryData]) => {
+          if (!active) return;
+          setHealth(healthData);
+          setSummary(summaryData);
+          setStatusError('');
+        })
+        .catch((err) => {
+          if (!active) return;
+          setStatusError(err.message || '后端连接异常');
+        });
+
+    loadInitial();
+    const onSyllabusReady = () => {
+      fetchStatsSummary()
+        .then((summaryData) => {
+          if (active) setSummary(summaryData);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('cijing:syllabus-ready', onSyllabusReady);
     return () => {
       active = false;
+      window.removeEventListener('cijing:syllabus-ready', onSyllabusReady);
     };
   }, []);
 

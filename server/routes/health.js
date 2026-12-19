@@ -133,7 +133,7 @@ router.get('/health', (_req, res) => {
     ok: true,
     data: {
       service: 'cijing-cet6-api',
-      version: '2.0.0',
+      version: '2.1.0',
       runtimeMode: 'sqlite_server',
       nodeVersion: process.version,
       sqliteReady: true,
@@ -332,7 +332,7 @@ router.get('/stats/dashboard', (_req, res) => {
       mcpStatus: {
         enabled: mcpReady,
         serverName: 'cijing-cet6-mcp',
-        version: '2.0.0',
+        version: '2.1.0',
         entryFile: 'mcp/server.js',
         dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
         mcpSessionsCount,

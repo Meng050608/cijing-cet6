@@ -563,7 +563,7 @@ const TOOL_DEFINITIONS = [
 const server = new Server(
   {
     name: 'cijing-cet6-mcp',
-    version: '2.0.0',
+    version: '2.1.0',
   },
   {
     capabilities: {

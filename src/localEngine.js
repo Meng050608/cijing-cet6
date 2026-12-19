@@ -2,12 +2,12 @@
  * 词境 CET-6 · 浏览器独立运行引擎（在线体验版 / 离线单文件体验版专用）
  *
  * 设计亮点：
- * 1. 直接复用 server/seedWords.js（60 词高频精讲 + 2,887 词完整六级大纲）、server/sm2.js（SM-2 算法）
- *    与 server/passageEngine.js（六级微短文引擎），零代码重复；
+ * 1. 首屏仅同步打包 60 词高频精讲核心包（~80 KB gzip 秒开），2,887 词完整六级大纲异步分包后台水合；
  * 2. 采用稀疏 progressById 存储，2,900+ 词库下 localStorage 依然极小极快，各设备访问互不串库；
  * 3. 在本地运行 npm run dev / npm start 时仍自动连接真实 Express + SQLite + MCP 后端。
  */
-import { CORE_WORD_COUNT, SEED_WORDS } from '../server/seedWords.js';
+import { CORE_SEED_WORDS, CORE_WORD_COUNT, FULL_SYLLABUS_COUNT } from '../server/coreSeedWords.js';
+import { hydrateSyllabusRows } from '../server/syllabusHydrator.js';
 import { EXTENDED_DICT_WORDS } from '../server/vocab/extendedDict.js';
 import {
   VALID_RATINGS,
@@ -28,19 +28,63 @@ const ALLOWED_TOPICS = [
   '经济与管理',
 ];
 
-const WORDS = SEED_WORDS.map((item, idx) => ({
+const CORE_WORDS = CORE_SEED_WORDS.map((item, idx) => ({
   id: idx + 1,
   ...item,
-  is_core: item.is_core ? 1 : 0,
+  is_core: 1,
   is_custom: 0,
   confusable: Array.isArray(item.confusable) ? item.confusable : [],
   confusable_json: JSON.stringify(item.confusable || []),
 }));
 
-const CORE_WORDS = WORDS.filter((w) => w.is_core === 1);
-const WORD_BY_ID = new Map(WORDS.map((w) => [w.id, w]));
-const BUILTIN_WORD_LOWER_SET = new Set(WORDS.map((w) => w.word.toLowerCase()));
+let WORDS = [...CORE_WORDS];
+let WORD_BY_ID = new Map(WORDS.map((w) => [w.id, w]));
+let syllabusLoaded = false;
+let syllabusLoadPromise = null;
 const CUSTOM_ID_BASE = 100001;
+
+export function ensureSyllabusLoaded() {
+  if (syllabusLoaded) return Promise.resolve();
+  if (!syllabusLoadPromise) {
+    syllabusLoadPromise = import('../server/vocab/cet6SyllabusData.js')
+      .then((mod) => {
+        const hydrated = hydrateSyllabusRows(
+          mod.CET6_SYLLABUS_ROWS,
+          mod.SYLLABUS_TOPICS,
+          CORE_SEED_WORDS
+        ).map((item, idx) => ({
+          id: CORE_WORDS.length + idx + 1,
+          ...item,
+          is_core: 0,
+          is_custom: 0,
+          confusable: Array.isArray(item.confusable) ? item.confusable : [],
+          confusable_json: JSON.stringify(item.confusable || []),
+        }));
+        WORDS = [...CORE_WORDS, ...hydrated];
+        WORD_BY_ID = new Map(WORDS.map((w) => [w.id, w]));
+        syllabusLoaded = true;
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+          window.dispatchEvent(new CustomEvent('cijing:syllabus-ready'));
+        }
+      })
+      .catch(() => {
+        syllabusLoadPromise = null;
+      });
+  }
+  return syllabusLoadPromise;
+}
+
+// 首屏渲染后自动在浏览器空闲时静默预载完整 2,887 词大纲分包，绝不阻塞首屏打开速度
+if (typeof window !== 'undefined') {
+  const scheduleBgLoad = () => {
+    ensureSyllabusLoaded();
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(scheduleBgLoad, { timeout: 1200 });
+  } else {
+    setTimeout(scheduleBgLoad, 150);
+  }
+}
 
 function getWordList(store) {
   const custom = Array.isArray(store.customWords) ? store.customWords : [];
@@ -329,16 +373,21 @@ function getStatsSummary(store) {
     }
   }
 
-  const totalWords = bookWords.length;
-  const studiedWords = counts.learning + counts.fuzzy + counts.mastered;
-  const avgFamiliarity = studiedWords > 0 ? Math.round(famSum / studiedWords) : 0;
   const customWordsCount = Array.isArray(store.customWords) ? store.customWords.length : 0;
+  const fullCount = syllabusLoaded ? allWords.length : FULL_SYLLABUS_COUNT + customWordsCount;
+  const totalWords = wordBook === 'core' ? CORE_WORD_COUNT + customWordsCount : fullCount;
+  const studiedWords = counts.learning + counts.fuzzy + counts.mastered;
+  if (!syllabusLoaded && wordBook === 'full') {
+    counts.new = Math.max(0, totalWords - studiedWords);
+  }
+  const avgFamiliarity = studiedWords > 0 ? Math.round(famSum / studiedWords) : 0;
   const dailyGoal = Number(s.daily_goal || 10);
 
   return {
     totalWords,
     coreWordsCount: CORE_WORD_COUNT,
-    fullSyllabusCount: allWords.length,
+    fullSyllabusCount: fullCount,
+    syllabusLoaded,
     wordBook,
     studiedWords,
     ...counts,
@@ -526,12 +575,31 @@ export async function handleBrowserApi(rawPath, options = {}) {
   const isOfflineFile =
     typeof window !== 'undefined' && window.location?.protocol === 'file:';
 
+  const hasNonCorePinned = Object.entries(store.progressById || {}).some(
+    ([k, v]) => Number(k) > CORE_WORD_COUNT && Number(k) < CUSTOM_ID_BASE && Boolean(v?.pinned_at)
+  );
+  // 首屏轻量接口（/api/health、/api/stats/summary、/api/words/queue）零等待直接秒返；
+  // 词库浏览、全库查词、看板分布、脱图实战与错词本按需等待异步 2,887 词大纲分包水合完成
+  const needsFullSyllabus =
+    (pathname === '/api/words/queue' && hasNonCorePinned) ||
+    pathname === '/api/words' ||
+    pathname === '/api/words/lookup' ||
+    pathname === '/api/words/plan' ||
+    pathname === '/api/stats/dashboard' ||
+    pathname.startsWith('/api/practice') ||
+    pathname.startsWith('/api/mistakes') ||
+    pathname.startsWith('/api/sessions') ||
+    /^\/api\/words\/(\d+)\//.test(pathname);
+  if (needsFullSyllabus && !syllabusLoaded) {
+    await ensureSyllabusLoaded();
+  }
+
   // 1. /api/health
   if (method === 'GET' && pathname === '/api/health') {
     const summary = getStatsSummary(store);
     return {
       service: 'cijing-cet6-browser',
-      version: '2.0.0',
+      version: '2.1.0',
       runtimeMode: isOfflineFile ? 'offline_file' : 'browser_demo',
       sqliteReady: false,
       storageLabel: isOfflineFile ? '离线单文件独立存储' : '在线体验版 · 浏览器独立存储',
@@ -670,7 +738,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         enabled: true,
         localOnly: true,
         serverName: 'cijing-cet6-mcp',
-        version: '2.0.0',
+        version: '2.1.0',
         entryFile: 'mcp/server.js',
         dbFile: '本地模式共享 data/cijing.db（当前为浏览器独立体验模式）',
         mcpSessionsCount: store.sessions.filter((s) => s.ai_source === 'mcp').length,

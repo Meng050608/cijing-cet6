@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { build } from 'vite';
+import { CORE_SEED_WORDS } from '../server/coreSeedWords.js';
+import { EXTENDED_DICT_WORDS } from '../server/vocab/extendedDict.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -57,13 +59,18 @@ try {
     ? fs.readFileSync(path.join(tempOutDir, cssFile), 'utf8').replace(/<\/style/gi, '<\\/style')
     : '';
 
-  // 内嵌 60 个核心词清晰美音 MP3（Base64），让单文件离线版在手机与电脑上同样清晰秒播
+  // 仅内嵌 84 词核心+超纲清晰美音 MP3（Base64），让单文件离线版体积稳控在 ~2.4 MB
+  const embeddedSlugs = new Set([
+    ...CORE_SEED_WORDS.map((w) => w.word.toLowerCase()),
+    ...EXTENDED_DICT_WORDS.map((w) => w.word.toLowerCase()),
+  ]);
   const audioDir = path.join(rootDir, 'public', 'audio', 'us');
   const offlineAudioMap = {};
   if (fs.existsSync(audioDir)) {
     for (const fileName of fs.readdirSync(audioDir)) {
       if (!fileName.endsWith('.mp3')) continue;
       const slug = fileName.slice(0, -4).toLowerCase();
+      if (!embeddedSlugs.has(slug)) continue;
       offlineAudioMap[slug] = fs.readFileSync(path.join(audioDir, fileName)).toString('base64');
     }
   }
