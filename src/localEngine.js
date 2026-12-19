@@ -449,7 +449,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const summary = getStatsSummary(store);
     return {
       service: 'cijing-cet6-browser',
-      version: '1.1.0',
+      version: '1.2.0',
       runtimeMode: isOfflineFile ? 'offline_file' : 'browser_demo',
       sqliteReady: false,
       storageLabel: isOfflineFile ? '离线单文件独立存储' : '在线体验版 · 浏览器独立存储',
@@ -585,7 +585,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         enabled: true,
         localOnly: true,
         serverName: 'cijing-cet6-mcp',
-        version: '1.1.0',
+        version: '1.2.0',
         entryFile: 'mcp/server.js',
         dbFile: '本地模式共享 data/cijing.db（当前为浏览器独立体验模式）',
         mcpSessionsCount: store.sessions.filter((s) => s.ai_source === 'mcp').length,
@@ -1149,8 +1149,15 @@ export async function handleBrowserApi(rawPath, options = {}) {
     let primaryPool = [];
     if (source === 'studied') {
       primaryPool = scoped
-        .filter((w) => w.status !== 'new')
-        .sort((a, b) => b.mistake_count - a.mistake_count || a.familiarity - b.familiarity || a.id - b.id);
+        .filter((w) => w.status !== 'new' || Boolean(w.pinned_at) || Boolean(w.is_custom))
+        .sort(
+          (a, b) =>
+            Number(Boolean(b.pinned_at)) - Number(Boolean(a.pinned_at)) ||
+            Number(Boolean(b.is_custom)) - Number(Boolean(a.is_custom)) ||
+            b.mistake_count - a.mistake_count ||
+            a.familiarity - b.familiarity ||
+            a.id - b.id
+        );
     } else if (source === 'mistakes') {
       primaryPool = scoped
         .filter((w) => w.mistake_count > 0 || w.status === 'fuzzy')
@@ -1197,6 +1204,8 @@ export async function handleBrowserApi(rawPath, options = {}) {
         meaningZh: w.meaning_zh,
         topic: w.topic,
         status: w.status,
+        isCustom: Boolean(w.is_custom),
+        isPinned: Boolean(w.pinned_at),
         familiarity: Number(w.familiarity || 0),
         mistakeCount: Number(w.mistake_count || 0),
       })),

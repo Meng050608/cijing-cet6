@@ -36,6 +36,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
   const [sort, setSort] = useState('mistakes');
   const [topic, setTopic] = useState('全部');
   const [search, setSearch] = useState('');
+  const [mistakeFilterOpen, setMistakeFilterOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -283,12 +284,12 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
       <div className="hero-banner">
         <div>
           <div className="hero-badges">
-            <span className="pill pill--danger">核心功能 3 · 精准攻克易错词</span>
-            <span className="pill pill--sage">形近 / 意近易混词对比辨析</span>
+            <span className="pill pill--danger">易错词攻克</span>
+            <span className="pill pill--sage">形近 / 意近对比辨析</span>
           </div>
-          <h1 className="hero-title">错词本与 AI 易混词对比教练</h1>
+          <h1 className="hero-title">错词本与易混词教练</h1>
           <p className="hero-desc">
-            自动汇总背词中标记「忘记 / 模糊」以及脱图填空答错的六级词汇，用结构化形近词对照表切断记忆混淆，并支持易混词秒辨微测验与专项重练攻克。
+            自动汇总背词模糊/忘记与测验答错词，用结构化对照表与秒辨微测验精准切断记忆混淆。
           </p>
         </div>
 
@@ -323,7 +324,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
               setScope('active');
             }}
           >
-            待攻克错词
+            待攻克
             <span className="segmented-count">{counts.activeTotal}</span>
           </button>
           <button
@@ -336,7 +337,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
               setScope('all');
             }}
           >
-            全部历史错词
+            历史错词
           </button>
         </div>
 
@@ -348,7 +349,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                 className="btn btn--sm btn--primary"
                 onClick={startBatchRetry}
               >
-                错词专项重练（{Math.min(8, items.length)} 词）
+                专项重练（{Math.min(8, items.length)}）
               </button>
               <button
                 type="button"
@@ -360,7 +361,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                   })
                 }
               >
-                拿错词去生成微短文 →
+                错词串词 →
               </button>
             </>
           ) : null}
@@ -400,7 +401,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
               <div className="quiz-report-hero__top">
                 <div>
                   <span className="pill pill--sage">
-                    错词专项重练记录 #{retryReport.sessionId} 已写入 SQLite
+                    专项重练记录 #{retryReport.sessionId}
                   </span>
                   <h2 className="quiz-report-hero__title">
                     本轮重练过关 {retryReport.score} / {retryReport.total} 词
@@ -536,13 +537,13 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
               <input
                 type="search"
                 className="text-input"
-                placeholder="检索错词英文或中文释义..."
+                placeholder="检索错词英文或中文..."
                 value={search}
                 maxLength={50}
                 onChange={(e) => setSearch(e.target.value)}
               />
               <button type="submit" className="btn btn--primary">
-                检索错词
+                检索
               </button>
               {search ? (
                 <button
@@ -556,41 +557,50 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                   清空
                 </button>
               ) : null}
+              <button
+                type="button"
+                className={`btn ${mistakeFilterOpen || topic !== '全部' ? 'btn--subtle' : 'btn--ghost'}`}
+                onClick={() => setMistakeFilterOpen((v) => !v)}
+              >
+                筛选 {mistakeFilterOpen ? '▴' : '▾'}
+              </button>
             </form>
 
-            <div className="practice-toolbar-row" style={{ marginTop: 10 }}>
-              <div className="filter-chips">
-                {SORT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    className={`chip ${sort === opt.key ? 'chip--active' : ''}`}
-                    onClick={() => setSort(opt.key)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {mistakeFilterOpen ? (
+              <div className="hub-drawer" style={{ marginTop: 8 }}>
+                <div className="filter-chips">
+                  {SORT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      className={`chip ${sort === opt.key ? 'chip--active' : ''}`}
+                      onClick={() => setSort(opt.key)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
 
-            <div className="filter-chips practice-topic-row">
-              {TOPICS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`chip ${topic === t ? 'chip--active' : ''}`}
-                  onClick={() => setTopic(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
+                <div className="filter-chips">
+                  {TOPICS.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className={`chip ${topic === t ? 'chip--active' : ''}`}
+                      onClick={() => setTopic(t)}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {loading ? (
             <div className="card state-card">
               <div className="spinner" />
-              <p>正在从本地 SQLite 聚合错词与模糊词...</p>
+              <p>正在加载错词本...</p>
             </div>
           ) : error ? (
             <div className="card state-card state-card--error">
@@ -759,7 +769,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
 
                         {/* 结构化易混词对照表 */}
                         <div className="coach-section">
-                          <h3>目标词 vs 六级高频易混词对照表</h3>
+                          <h3>易混词对比辨析</h3>
                           <div className="coach-compare-list">
                             {coachCard.comparisonTable.map((row) => (
                               <div

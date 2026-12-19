@@ -103,7 +103,7 @@ export default function WordCatalogPanel({
             type="text"
             className="text-input"
             maxLength={50}
-            placeholder="搜索 60 词库中的英文词或中文释义（如 procrastinate / 拖延 / 碳排放）..."
+            placeholder="搜索英文单词或中文释义..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -169,7 +169,7 @@ export default function WordCatalogPanel({
       {loading ? (
         <div className="state-card">
           <div className="spinner" />
-          <p>正在从本地 SQLite 数据库读取 60 词六级核心词库...</p>
+          <p>正在加载词库...</p>
         </div>
       ) : error ? (
         <div className="state-card state-card--error">
@@ -299,7 +299,7 @@ export default function WordCatalogPanel({
                         }
                       }}
                     >
-                      {activeWord.progress?.isPinned ? '✓ 已排今日首位' : '⚡ 插队今日计划'}
+                      {activeWord.progress?.isPinned ? '已排今日首位' : '插队优先学'}
                     </button>
                   </div>
                 </div>

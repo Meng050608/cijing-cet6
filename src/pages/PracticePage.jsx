@@ -60,6 +60,7 @@ export default function PracticePage({
   const [quizCount, setQuizCount] = useState(5);
   const [quizMode, setQuizMode] = useState('choice'); // 'choice' | 'spell'
   const [showOptionMeaning, setShowOptionMeaning] = useState(false);
+  const [quizFilterOpen, setQuizFilterOpen] = useState(false);
 
   const [loadingQuiz, setLoadingQuiz] = useState(true);
   const [quizError, setQuizError] = useState('');
@@ -132,8 +133,14 @@ export default function PracticePage({
     }
 
     const studied = pool
-      .filter((w) => w.status !== 'new')
-      .sort((a, b) => b.mistakeCount - a.mistakeCount || a.familiarity - b.familiarity);
+      .filter((w) => w.status !== 'new' || w.isPinned || w.isCustom)
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) ||
+          Number(Boolean(b.isCustom)) - Number(Boolean(a.isCustom)) ||
+          b.mistakeCount - a.mistakeCount ||
+          a.familiarity - b.familiarity
+      );
     const chosen = [...validSeeds];
     const chosenSet = new Set(chosen);
     for (const item of [...studied, ...pool]) {
@@ -497,12 +504,12 @@ export default function PracticePage({
       <div className="hero-banner">
         <div>
           <div className="hero-badges">
-            <span className="pill pill--sage">核心功能 2 · 无图真题检验</span>
-            <span className="pill pill--amber">SM-2 联动判分 · AI 串词微短文</span>
+            <span className="pill pill--sage">无图真题检验</span>
+            <span className="pill pill--amber">语境迁移阅读</span>
           </div>
-          <h1 className="hero-title">脱图语境实战与六级串词微短文</h1>
+          <h1 className="hero-title">脱图实战与 AI 串词</h1>
           <p className="hero-desc">
-            告别“看见配图才想得起词义”的虚假熟感：在纯文字六级真题语境中做选词或拼写盲填，答错自动收录进错词本；再将 3–8 个单词一键编织为可点击划词精读的六级议论微短文。
+            在纯文字六级语境中做选词或拼写盲填，答错自动归入错词本；再将 3–8 个目标词一键编织为可划词精读的六级微短文。
           </p>
         </div>
 
@@ -557,20 +564,10 @@ export default function PracticePage({
             className={`segmented-btn ${activeTab === 'history' ? 'segmented-btn--active' : ''}`}
             onClick={() => setActiveTab('history')}
           >
-            实战与短文记录
+            练习记录
             {sessionsCount > 0 ? (
               <span className="segmented-count">{sessionsCount}</span>
             ) : null}
-          </button>
-        </div>
-
-        <div className="goal-picker">
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost"
-            onClick={() => onNavigate && onNavigate('learn')}
-          >
-            ← 返回今日背词
           </button>
         </div>
       </div>
@@ -578,80 +575,34 @@ export default function PracticePage({
       {/* ==================== 子视图 1：脱图语境填空 ==================== */}
       {activeTab === 'quiz' ? (
         <div className="practice-stack">
-          {/* 抽题参数工具栏 */}
+          {/* 精简 1 行工具栏 + 可折叠筛选抽屉 */}
           <div className="card toolbar-card toolbar-card--compact">
             <div className="practice-toolbar-row">
-              <div className="filter-chips" role="group" aria-label="抽词来源">
-                {SOURCE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    className={`chip ${quizSource === opt.key ? 'chip--active' : ''}`}
-                    onClick={() => {
-                      setQuizSource(opt.key);
-                      loadCandidates({
-                        count: quizCount,
-                        source: opt.key,
-                        topic: quizTopic,
-                        preservePassageSelection: true,
-                      });
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div className="goal-picker" aria-label="答题题型">
+                <button
+                  type="button"
+                  className={`goal-chip ${quizMode === 'choice' ? 'goal-chip--active' : ''}`}
+                  onClick={() => setQuizMode('choice')}
+                >
+                  四选一
+                </button>
+                <button
+                  type="button"
+                  className={`goal-chip ${quizMode === 'spell' ? 'goal-chip--active' : ''}`}
+                  onClick={() => setQuizMode('spell')}
+                >
+                  拼写盲填
+                </button>
               </div>
 
               <div className="practice-toolbar-controls">
-                <div className="goal-picker" aria-label="题目数量">
-                  <span className="muted-text">题量：</span>
-                  {COUNT_OPTIONS.map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      className={`goal-chip ${quizCount === num ? 'goal-chip--active' : ''}`}
-                      onClick={() => {
-                        setQuizCount(num);
-                        loadCandidates({
-                          count: num,
-                          source: quizSource,
-                          topic: quizTopic,
-                          preservePassageSelection: true,
-                        });
-                      }}
-                    >
-                      {num} 题
-                    </button>
-                  ))}
-                </div>
-
-                <div className="goal-picker" aria-label="答题题型">
-                  <button
-                    type="button"
-                    className={`goal-chip ${quizMode === 'choice' ? 'goal-chip--active' : ''}`}
-                    onClick={() => setQuizMode('choice')}
-                  >
-                    四选一选词
-                  </button>
-                  <button
-                    type="button"
-                    className={`goal-chip ${quizMode === 'spell' ? 'goal-chip--active' : ''}`}
-                    onClick={() => setQuizMode('spell')}
-                  >
-                    拼写盲填
-                  </button>
-                </div>
-
-                {quizMode === 'choice' ? (
-                  <button
-                    type="button"
-                    className={`btn btn--sm ${showOptionMeaning ? 'btn--subtle' : 'btn--ghost'}`}
-                    onClick={() => setShowOptionMeaning((v) => !v)}
-                  >
-                    {showOptionMeaning ? '隐藏选项释义' : '显示选项释义'}
-                  </button>
-                ) : null}
-
+                <button
+                  type="button"
+                  className={`btn btn--sm ${quizFilterOpen || quizTopic !== '全部' ? 'btn--subtle' : 'btn--ghost'}`}
+                  onClick={() => setQuizFilterOpen((v) => !v)}
+                >
+                  筛选{quizTopic !== '全部' ? ` · ${quizTopic}` : ''} {quizFilterOpen ? '▴' : '▾'}
+                </button>
                 <button
                   type="button"
                   className="btn btn--sm btn--subtle"
@@ -665,31 +616,89 @@ export default function PracticePage({
                     })
                   }
                 >
-                  换一组题
+                  换一组
                 </button>
               </div>
             </div>
 
-            <div className="filter-chips practice-topic-row" role="group" aria-label="六级话题筛选">
-              {TOPICS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`chip ${quizTopic === t ? 'chip--active' : ''}`}
-                  onClick={() => {
-                    setQuizTopic(t);
-                    loadCandidates({
-                      count: quizCount,
-                      source: quizSource,
-                      topic: t,
-                      preservePassageSelection: true,
-                    });
-                  }}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
+            {quizFilterOpen ? (
+              <div className="hub-drawer" style={{ marginTop: 8 }}>
+                <div className="practice-toolbar-row">
+                  <div className="filter-chips" role="group" aria-label="抽词来源">
+                    {SOURCE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        className={`chip ${quizSource === opt.key ? 'chip--active' : ''}`}
+                        onClick={() => {
+                          setQuizSource(opt.key);
+                          loadCandidates({
+                            count: quizCount,
+                            source: opt.key,
+                            topic: quizTopic,
+                            preservePassageSelection: true,
+                          });
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="goal-picker" aria-label="题目数量">
+                    <span className="muted-text">题量：</span>
+                    {COUNT_OPTIONS.map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        className={`goal-chip ${quizCount === num ? 'goal-chip--active' : ''}`}
+                        onClick={() => {
+                          setQuizCount(num);
+                          loadCandidates({
+                            count: num,
+                            source: quizSource,
+                            topic: quizTopic,
+                            preservePassageSelection: true,
+                          });
+                        }}
+                      >
+                        {num} 题
+                      </button>
+                    ))}
+                    {quizMode === 'choice' ? (
+                      <button
+                        type="button"
+                        className={`btn btn--sm ${showOptionMeaning ? 'btn--subtle' : 'btn--ghost'}`}
+                        onClick={() => setShowOptionMeaning((v) => !v)}
+                      >
+                        {showOptionMeaning ? '隐藏释义' : '选项释义'}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="filter-chips" role="group" aria-label="六级话题筛选">
+                  {TOPICS.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className={`chip ${quizTopic === t ? 'chip--active' : ''}`}
+                      onClick={() => {
+                        setQuizTopic(t);
+                        loadCandidates({
+                          count: quizCount,
+                          source: quizSource,
+                          topic: t,
+                          preservePassageSelection: true,
+                        });
+                      }}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {filledWithNewCount > 0 && !quizReport && !loadingQuiz && !quizError ? (
@@ -757,7 +766,7 @@ export default function PracticePage({
                 <div className="quiz-report-hero__top">
                   <div>
                     <div className="hero-badges">
-                      <span className="pill pill--sage">已写入 SQLite 实战记录 #{quizReport.sessionId}</span>
+                      <span className="pill pill--sage">测验记录 #{quizReport.sessionId}</span>
                       <span className="pill pill--neutral">{quizReport.topic}</span>
                     </div>
                     <h2 className="quiz-report-hero__title">
@@ -988,9 +997,7 @@ export default function PracticePage({
                   {quizValidationMsg ? (
                     <p className="form-error-text">{quizValidationMsg}</p>
                   ) : (
-                    <p className="muted-text">
-                      交卷后将自动判分、更新 SQLite 遗忘曲线，并将错题归入错词本。
-                    </p>
+                    <p className="muted-text">交卷自动更新记忆曲线，错题自动归入错词本。</p>
                   )}
                 </div>
 
@@ -1005,14 +1012,14 @@ export default function PracticePage({
                       )
                     }
                   >
-                    先拿这组词去串词阅读
+                    先去串词阅读
                   </button>
                   <button
                     type="submit"
                     className="btn btn--primary"
                     disabled={submittingQuiz}
                   >
-                    {submittingQuiz ? '判分并写入记忆曲线中...' : '交卷判分并同步记忆曲线'}
+                    {submittingQuiz ? '判分中...' : '交卷判分'}
                   </button>
                 </div>
               </div>
@@ -1027,9 +1034,9 @@ export default function PracticePage({
           <div className="card passage-composer-card">
             <div className="passage-composer-head">
               <div>
-                <h2 className="section-subtitle">选择 3–8 个目标词编织六级语境微短文</h2>
+                <h2 className="section-subtitle">选 3–8 词生成六级微短文</h2>
                 <p className="muted-text">
-                  内置免 Key 引擎可离线秒出结构严谨的两段式六级阅读短文；也可切换本地兼容接口实时定制。
+                  默认免 Key 离线秒出两段式六级阅读短文，也支持接入兼容接口定制。
                 </p>
               </div>
 
@@ -1185,19 +1192,19 @@ export default function PracticePage({
                   >
                     随机抽 5 词
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn--sm btn--subtle"
-                    onClick={() => setPickerOpen((v) => !v)}
-                  >
-                    {pickerOpen ? '收起词库自选' : '从 60 词库自选'}
-                  </button>
+                    <button
+                      type="button"
+                      className="btn btn--sm btn--subtle"
+                      onClick={() => setPickerOpen((v) => !v)}
+                    >
+                      {pickerOpen ? '收起自选' : '从词库自选'}
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {selectedWords.length === 0 ? (
-                <p className="muted-text">尚未选择单词，可点击上方快捷组词或展开 60 词库勾选。</p>
-              ) : (
+                {selectedWords.length === 0 ? (
+                  <p className="muted-text">尚未选词，可点击上方快捷组词或从词库勾选。</p>
+                ) : (
                 <div className="selected-word-pills">
                   {selectedWords.map((w) => (
                     <span key={w.id} className="selected-word-pill">
@@ -1221,7 +1228,7 @@ export default function PracticePage({
                     <input
                       type="search"
                       className="text-input"
-                      placeholder="按英文或中文释义检索 60 词..."
+                      placeholder="按英文或中文释义检索词库..."
                       value={pickerSearch}
                       onChange={(e) => setPickerSearch(e.target.value)}
                     />
@@ -1272,16 +1279,14 @@ export default function PracticePage({
             {passageError ? <p className="form-error-text">{passageError}</p> : null}
 
             <div className="passage-generate-bar">
-              <span className="muted-text">
-                生成的短文与译文将自动保存至本地 SQLite <code>study_sessions</code> 表，随时可回看。
-              </span>
+              <span className="muted-text">生成后点击文内高亮目标词即可听音与精读。</span>
               <button
                 type="button"
                 className="btn btn--primary"
                 disabled={generatingPassage || selectedWordIds.length < 3}
                 onClick={() => triggerPassageGeneration()}
               >
-                {generatingPassage ? '正在编织六级微短文...' : '生成六级串词微短文'}
+                {generatingPassage ? '生成中...' : '生成六级微短文'}
               </button>
             </div>
           </div>
@@ -1310,9 +1315,7 @@ export default function PracticePage({
                         记录 #{currentPassage.id} · {formatShortTime(currentPassage.createdAt)}
                       </span>
                     </div>
-                    <h3 className="passage-article-title">
-                      六级语境微短文（串联 {currentPassage.words?.length || 0} 个核心词 · 点击高亮词可精读）
-                    </h3>
+                    <h3 className="passage-article-title">六级语境微短文</h3>
                   </div>
 
                   <div className="passage-article-tools">
@@ -1483,7 +1486,7 @@ export default function PracticePage({
           {loadingHistory ? (
             <div className="card state-card">
               <div className="spinner" />
-              <p>正在从本地 SQLite 读取历史实战与微短文记录...</p>
+              <p>正在加载练习与短文记录...</p>
             </div>
           ) : historyError ? (
             <div className="card state-card state-card--error">

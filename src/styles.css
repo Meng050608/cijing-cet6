@@ -3704,6 +3704,28 @@ input {
   gap: 12px;
 }
 
+.lookup-lead {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.52;
+  color: var(--text-muted);
+}
+
+.lookup-lead strong {
+  color: var(--brand);
+}
+
+.lookup-item-card__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lookup-item-card__bar .lookup-item-card__badges {
+  margin-bottom: 0;
+}
+
 .lookup-title {
   margin: 0 0 4px;
   font-size: 18px;

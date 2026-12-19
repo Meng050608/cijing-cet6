@@ -224,23 +224,18 @@ export default function WordLookupPanel({
 
   return (
     <div className="lookup-stack">
-      {/* 查词搜索主卡片 */}
+      {/* 查词搜索主卡片（去掉与上方 Tab 重复的标题，保留核心优势一句话） */}
       <div className="lookup-search-card">
-        <div className="lookup-search-head">
-          <div>
-            <h2 className="lookup-title">查词并一键加入学习计划</h2>
-            <p className="muted-text">
-              突破传统应用“查词仅能躺进静态收藏夹”的局限：搜<strong>纲内六级词</strong>可一键插队到今日优先背诵；搜<strong>超纲重要词</strong>可直接并入 SM-2 背词队列、脱图填空与 AI 串词。
-            </p>
-          </div>
-        </div>
+        <p className="lookup-lead">
+          突破传统应用“查词只能进静态收藏夹”的局限：搜<strong>纲内词</strong>可一键插队优先背，搜<strong>超纲词</strong>可直接并入背词与测验计划。
+        </p>
 
         <div className="lookup-input-row">
           <input
             type="search"
             className="text-input lookup-input"
             maxLength={45}
-            placeholder="输入英文或中文查词（试搜 empathy、exacerbate、meticulous 或任意英文词）..."
+            placeholder="搜英文或中文（支持任意超纲词）..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -258,7 +253,7 @@ export default function WordLookupPanel({
         {/* 快速试搜标签 */}
         {!query ? (
           <div className="lookup-quick-tags">
-            <span className="muted-text">快速试搜：</span>
+            <span className="muted-text">试搜：</span>
             {['exacerbate', 'meticulous', 'unprecedented', 'corroborate', 'ubiquitous', 'empathy'].map(
               (sample) => (
                 <button
@@ -300,19 +295,14 @@ export default function WordLookupPanel({
       {result.myPlanWords?.length > 0 ? (
         <div className="my-plan-card">
           <div className="my-plan-card__head">
-            <div>
-              <span className="pill pill--sage">已加入我的学习计划 · {result.myPlanWords.length} 词</span>
-              <span className="muted-text my-plan-sub">
-                带“今日优先”的词将在点击「开始背词」时排在第 1 位优先巩固
-              </span>
-            </div>
+            <span className="pill pill--sage">已入计划 · {result.myPlanWords.length} 词</span>
             {onStartPriorityStudy ? (
               <button
                 type="button"
                 className="btn btn--primary btn--sm"
                 onClick={onStartPriorityStudy}
               >
-                去背计划词 →
+                立即开背 →
               </button>
             ) : null}
           </div>
@@ -359,69 +349,61 @@ export default function WordLookupPanel({
           {/* 1. 纲内/已入库词汇命中 */}
           {result.inLibrary?.length > 0 ? (
             <div className="lookup-section">
-              <h3 className="lookup-section__title">
-                当前学习词库命中（{result.inLibrary.length} 词 · 支持插队到今日首位提前学）
-              </h3>
+              <h3 className="lookup-section__title">词库命中（{result.inLibrary.length}）</h3>
               <div className="lookup-grid">
                 {result.inLibrary.map((item) => {
                   const st = STATUS_META[item.progress?.status] || STATUS_META.new;
                   const canSpeak = hasBuiltInWordAudio(item.word) || nativeTtsReady;
                   return (
                     <article key={item.id} className="lookup-item-card">
-                      <div className="lookup-item-card__top">
-                        <div>
-                          <div className="lookup-item-card__badges">
-                            <span className={`pill ${item.isCustom ? 'pill--amber' : 'pill--sage'}`}>
-                              {item.isCustom ? item.cefrTag || '超纲自选' : `纲内 · ${item.cefrTag}`}
-                            </span>
-                            <span className={`status-tag status-tag--${st.tone}`}>
-                              {st.label} {item.progress?.familiarity ?? 0}%
-                            </span>
-                            {item.progress?.isPinned ? (
-                              <span className="pill pill--danger">已排今日首位</span>
-                            ) : null}
-                          </div>
-                          <div className="lookup-word-line">
-                            <h4>{item.word}</h4>
-                            <span className="syllable-pill">{getWordSyllables(item.word)}</span>
-                            <span className="phonetic">
-                              {accent === 'uk' ? item.phoneticUk : item.phoneticUs}
-                            </span>
-                            {canSpeak ? (
-                              <button
-                                type="button"
-                                className={`btn btn--ghost btn--sm ${
-                                  speakingWord === item.word ? 'speak-btn--playing' : ''
-                                }`}
-                                onClick={() => handleSpeakWord(item.word)}
-                              >
-                                {speakingWord === item.word ? '发音中' : '发音'}
-                              </button>
-                            ) : null}
-                          </div>
+                      <div className="lookup-item-card__bar">
+                        <div className="lookup-item-card__badges">
+                          <span className={`pill ${item.isCustom ? 'pill--amber' : 'pill--sage'}`}>
+                            {item.isCustom ? item.cefrTag || '超纲自选' : item.cefrTag}
+                          </span>
+                          <span className={`status-tag status-tag--${st.tone}`}>
+                            {st.label} {item.progress?.familiarity ?? 0}%
+                          </span>
                         </div>
 
-                        <div className="lookup-item-card__action">
-                          {item.progress?.isPinned ? (
-                            <button
-                              type="button"
-                              className="btn btn--ghost btn--sm"
-                              disabled={busyKey === `rm-${item.id}`}
-                              onClick={() => handleRemovePlan(item)}
-                            >
-                              {item.isCustom ? '移出计划' : '取消插队'}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn btn--primary btn--sm"
-                              disabled={busyKey === `lib-${item.id}`}
-                              onClick={() => handlePinExisting(item)}
-                            >
-                              {busyKey === `lib-${item.id}` ? '安排中...' : '⚡ 插队今日优先学'}
-                            </button>
-                          )}
-                        </div>
+                        {item.progress?.isPinned ? (
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm"
+                            disabled={busyKey === `rm-${item.id}`}
+                            onClick={() => handleRemovePlan(item)}
+                          >
+                            {item.isCustom ? '移出计划' : '已置顶 · 取消'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn--primary btn--sm"
+                            disabled={busyKey === `lib-${item.id}`}
+                            onClick={() => handlePinExisting(item)}
+                          >
+                            {busyKey === `lib-${item.id}` ? '安排中...' : '插队优先学'}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="lookup-word-line">
+                        <h4>{item.word}</h4>
+                        <span className="syllable-pill">{getWordSyllables(item.word)}</span>
+                        <span className="phonetic">
+                          {accent === 'uk' ? item.phoneticUk : item.phoneticUs}
+                        </span>
+                        {canSpeak ? (
+                          <button
+                            type="button"
+                            className={`btn btn--ghost btn--sm ${
+                              speakingWord === item.word ? 'speak-btn--playing' : ''
+                            }`}
+                            onClick={() => handleSpeakWord(item.word)}
+                          >
+                            {speakingWord === item.word ? '发音中' : '发音'}
+                          </button>
+                        ) : null}
                       </div>
 
                       <p className="lookup-meaning">
@@ -451,47 +433,41 @@ export default function WordLookupPanel({
           {result.extendedMatches?.length > 0 ? (
             <div className="lookup-section">
               <h3 className="lookup-section__title">
-                {query
-                  ? `六级阅读超纲拓展词命中（${result.extendedMatches.length} 词 · 可一键并入学习计划）`
-                  : '精选六级阅读高频超纲词（一键并入每日 SM-2 背词、脱图填空与 AI 串词）'}
+                {query ? `超纲词命中（${result.extendedMatches.length}）` : '精选高频超纲词'}
               </h3>
               <div className="lookup-grid">
                 {result.extendedMatches.map((item) => (
                   <article key={item.word} className="lookup-item-card lookup-item-card--extended">
-                    <div className="lookup-item-card__top">
-                      <div>
-                        <div className="lookup-item-card__badges">
-                          <span className="pill pill--amber">{item.cefrTag} · 未入计划</span>
-                          <span className="pill pill--neutral">{item.topic}</span>
-                        </div>
-                        <div className="lookup-word-line">
-                          <h4>{item.word}</h4>
-                          <span className="syllable-pill">{getWordSyllables(item.word)}</span>
-                          <span className="phonetic">
-                            {accent === 'uk' ? item.phoneticUk : item.phoneticUs}
-                          </span>
-                          <button
-                            type="button"
-                            className={`btn btn--ghost btn--sm ${
-                              speakingWord === item.word ? 'speak-btn--playing' : ''
-                            }`}
-                            onClick={() => handleSpeakWord(item.word)}
-                          >
-                            {speakingWord === item.word ? '发音中' : '清晰发音'}
-                          </button>
-                        </div>
+                    <div className="lookup-item-card__bar">
+                      <div className="lookup-item-card__badges">
+                        <span className="pill pill--amber">{item.cefrTag}</span>
+                        <span className="pill pill--neutral">{item.topic}</span>
                       </div>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        disabled={busyKey === `ext-${item.word}`}
+                        onClick={() => handleAddExtended(item)}
+                      >
+                        {busyKey === `ext-${item.word}` ? '加入中...' : '+ 加入计划'}
+                      </button>
+                    </div>
 
-                      <div className="lookup-item-card__action">
-                        <button
-                          type="button"
-                          className="btn btn--primary btn--sm"
-                          disabled={busyKey === `ext-${item.word}`}
-                          onClick={() => handleAddExtended(item)}
-                        >
-                          {busyKey === `ext-${item.word}` ? '加入中...' : '➕ 加入学习计划'}
-                        </button>
-                      </div>
+                    <div className="lookup-word-line">
+                      <h4>{item.word}</h4>
+                      <span className="syllable-pill">{getWordSyllables(item.word)}</span>
+                      <span className="phonetic">
+                        {accent === 'uk' ? item.phoneticUk : item.phoneticUs}
+                      </span>
+                      <button
+                        type="button"
+                        className={`btn btn--ghost btn--sm ${
+                          speakingWord === item.word ? 'speak-btn--playing' : ''
+                        }`}
+                        onClick={() => handleSpeakWord(item.word)}
+                      >
+                        {speakingWord === item.word ? '发音中' : '发音'}
+                      </button>
                     </div>
 
                     <p className="lookup-meaning">
@@ -521,11 +497,8 @@ export default function WordLookupPanel({
             <form className="custom-word-card" onSubmit={handleCreateCustomWord}>
               <div className="custom-word-card__head">
                 <div>
-                  <span className="pill pill--amber">自定义扩充超纲词</span>
-                  <h3>将「{result.normalizedWord}」创建词卡并加入学习计划</h3>
-                  <p className="muted-text">
-                    填写中文释义即可一键并入今日 SM-2 背词队列、脱图填空题库与 AI 微短文词池。
-                  </p>
+                  <span className="pill pill--amber">自建超纲词</span>
+                  <h3>将「{result.normalizedWord}」加入学习计划</h3>
                 </div>
                 <button
                   type="button"
@@ -533,7 +506,7 @@ export default function WordLookupPanel({
                   disabled={fetchingOpenDict}
                   onClick={handleFetchOpenDictHint}
                 >
-                  {fetchingOpenDict ? '检索中...' : '自动拉取音标与英文提示'}
+                  {fetchingOpenDict ? '检索中...' : '自动拉取音标提示'}
                 </button>
               </div>
 
@@ -606,7 +579,7 @@ export default function WordLookupPanel({
                 >
                   {busyKey === 'create-custom'
                     ? '正在并入计划...'
-                    : `➕ 将 ${result.normalizedWord} 加入今日学习计划`}
+                    : `+ 将 ${result.normalizedWord} 加入学习计划`}
                 </button>
               </div>
             </form>

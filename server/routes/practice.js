@@ -133,10 +133,11 @@ function loadAllWordsWithProgress() {
       COALESCE(p.interval_days, 0) AS interval_days,
       COALESCE(p.ease_factor, 2.5) AS ease_factor,
       p.last_reviewed_at,
-      p.next_review_at
+      p.next_review_at,
+      p.pinned_at
     FROM words w
     LEFT JOIN word_progress p ON p.word_id = w.id
-    ORDER BY w.id ASC
+    ORDER BY p.pinned_at DESC, w.is_custom DESC, w.id ASC
   `).all();
 }
 
@@ -160,8 +161,12 @@ router.get('/practice/candidates', (req, res) => {
   let primaryPool = [];
   if (source === 'studied') {
     primaryPool = scopedWords
-      .filter((w) => w.status !== 'new')
+      .filter((w) => w.status !== 'new' || Boolean(w.pinned_at) || Boolean(w.is_custom))
       .sort((a, b) => {
+        const pinDiff = Number(Boolean(b.pinned_at)) - Number(Boolean(a.pinned_at));
+        if (pinDiff !== 0) return pinDiff;
+        const customDiff = Number(Boolean(b.is_custom)) - Number(Boolean(a.is_custom));
+        if (customDiff !== 0) return customDiff;
         if (b.mistake_count !== a.mistake_count) return b.mistake_count - a.mistake_count;
         if (a.familiarity !== b.familiarity) return a.familiarity - b.familiarity;
         return a.id - b.id;
@@ -208,6 +213,8 @@ router.get('/practice/candidates', (req, res) => {
     meaningZh: w.meaning_zh,
     topic: w.topic,
     status: w.status,
+    isCustom: Boolean(w.is_custom),
+    isPinned: Boolean(w.pinned_at),
     familiarity: Number(w.familiarity || 0),
     mistakeCount: Number(w.mistake_count || 0),
   }));

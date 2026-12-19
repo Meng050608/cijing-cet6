@@ -115,11 +115,13 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
       });
       setHasApiKey(Boolean(data.hasApiKey));
       setLlmApiKey('');
-      setSaveSuccess(
-        clearKey
-          ? '已清除本地接口密钥并更新配置'
-          : '本地学习偏好与兼容接口配置已保存至 SQLite'
-      );
+        setSaveSuccess(
+          clearKey
+            ? '已清除本地接口密钥并更新配置'
+            : browserMode
+              ? '学习偏好已保存至本机浏览器'
+              : '学习偏好与接口配置已保存'
+        );
       if (data.summary && onSummaryUpdate) {
         onSummaryUpdate(data.summary);
       }
@@ -188,7 +190,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
       {loading ? (
         <div className="card state-card">
           <div className="spinner" />
-          <p>正在从本地 SQLite 汇总学习看板与六大话题掌握分布...</p>
+          <p>正在汇总学习数据与话题掌握分布...</p>
         </div>
       ) : error ? (
         <div className="card state-card state-card--error">
@@ -245,10 +247,8 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
           <div className="card stats-section-card">
             <div className="stats-section-head">
               <div>
-                <h2 className="section-subtitle">六大六级常考话题掌握分布</h2>
-                <p className="muted-text">
-                  色块依次代表：已掌握（黛绿）、学习中（浅绿）、模糊（暖琥珀）、未学（象牙灰）
-                </p>
+                <h2 className="section-subtitle">六大话题掌握分布</h2>
+                <p className="muted-text">已掌握 · 学习中 · 模糊 · 未学</p>
               </div>
               <button type="button" className="btn btn--sm btn--ghost" onClick={loadAll}>
                 刷新数据
@@ -350,8 +350,8 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
             <div className="card stats-section-card">
               <div className="stats-section-head">
                 <div>
-                  <h2 className="section-subtitle">最近实战与重练轨迹</h2>
-                  <p className="muted-text">持久化于本地 SQLite 学习记录表</p>
+                  <h2 className="section-subtitle">最近练习轨迹</h2>
+                  <p className="muted-text">脱图填空、串词短文与错词重练记录</p>
                 </div>
                 <button
                   type="button"
@@ -402,9 +402,9 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
           <form className="card stats-section-card" onSubmit={(e) => handleSaveSettings(e, false)}>
             <div className="stats-section-head">
               <div>
-                <h2 className="section-subtitle">本地学习偏好与 AI 引擎配置</h2>
+                <h2 className="section-subtitle">学习偏好与 AI 引擎配置</h2>
                 <p className="muted-text">
-                  无需注册账号，所有偏好保存在本地 <code>data/cijing.db</code>；兼容接口密钥仅写入本地库、绝不明文回传前端。
+                  免登录本地保存；兼容接口密钥仅存本机，绝不明文回传前端。
                 </p>
               </div>
               <span className={`pill ${hasApiKey ? 'pill--sage' : 'pill--neutral'}`}>
@@ -538,7 +538,11 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
               <div>
                 <div className="hero-badges">
                   <span className="pill pill--sage">
-                    {dashboard?.mcpStatus?.enabled ? 'MCP Server 已就绪 · v0.5' : 'MCP 检测中'}
+                    {browserMode
+                      ? '本地全栈模式下启用 MCP 直连'
+                      : dashboard?.mcpStatus?.enabled
+                        ? 'MCP Server 已就绪'
+                        : 'MCP 检测中'}
                   </span>
                   <span className="pill pill--neutral">
                     共享数据库：{dashboard?.mcpStatus?.dbFile || 'data/cijing.db'}
@@ -548,10 +552,10 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
                   </span>
                 </div>
                 <h2 className="section-subtitle" style={{ marginTop: 8 }}>
-                  MCP 智能体协议接入（加分项 B1）
+                  MCP 智能体协议接入
                 </h2>
                 <p className="muted-text">
-                  已通过标准 stdio MCP 协议暴露 5 个受控业务工具与 2 个只读资源，与本 Web 应用共享同一份本地 SQLite 数据库（WAL 模式并发安全；绝不开放任意 SQL 执行，绝不暴露接口密钥）：
+                  本地运行时通过 stdio MCP 暴露 5 个受控学习工具与 2 个只读资源，与网页端实时共享 SQLite 数据库（不开放任意 SQL，不暴露密钥）。
                 </p>
               </div>
               <button type="button" className="btn btn--sm btn--subtle" onClick={loadAll}>

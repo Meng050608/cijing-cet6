@@ -30,7 +30,7 @@ const QUEUE_MODES = [
 const GOAL_OPTIONS = [5, 10, 15, 20];
 
 const REASON_BADGE = {
-  plan: { label: '⚡ 计划优先', className: 'pill pill--danger' },
+  plan: { label: '计划优先', className: 'pill pill--danger' },
   due: { label: '到期复习', className: 'pill pill--amber' },
   new: { label: '新词首学', className: 'pill pill--sage' },
   requeue: { label: '本轮回炉', className: 'pill pill--danger' },
@@ -995,11 +995,8 @@ export default function LearnPage({
             className="hub-search-trigger"
             onClick={() => setActiveTab('lookup')}
           >
-            <span className="hub-search-trigger__icon" aria-hidden="true">
-              🔍
-            </span>
             <span className="hub-search-trigger__placeholder">
-              查六级词或超纲词 · 一键插队/并入今日学习计划...
+              查单词 · 纲内词插队 / 超纲词入计划
             </span>
             <span className="hub-search-trigger__tag">查词</span>
           </button>
@@ -1111,7 +1108,7 @@ export default function LearnPage({
 
             {pinnedPreviewWords.length > 0 ? (
               <div className="hub-priority-tip">
-                ⚡ 已将你查词加入计划的 <strong>{pinnedPreviewWords.join('、')}</strong> 排在本组第 1 位优先学习
+                已将 <strong>{pinnedPreviewWords.join('、')}</strong> 置顶排入本组第 1 位优先学习
               </div>
             ) : null}
 
@@ -1227,16 +1224,16 @@ export default function LearnPage({
               className="hub-quick-card"
               onClick={() => setActiveTab('lookup')}
             >
-              <strong>🔍 查词并入计划</strong>
-              <span>纲内词插队优先学 · 超纲词一键扩充</span>
+              <strong>查词入计划</strong>
+              <span>纲内词插队 · 超纲词扩充</span>
             </button>
             <button
               type="button"
               className="hub-quick-card"
               onClick={() => onNavigate && onNavigate('practice')}
             >
-              <strong>✍️ 脱图实战与串词</strong>
-              <span>无图真题填空 · AI 编织六级微短文</span>
+              <strong>脱图实战</strong>
+              <span>无图填空 · AI 串词短文</span>
             </button>
           </div>
         </div>
