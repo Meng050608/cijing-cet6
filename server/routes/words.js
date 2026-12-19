@@ -7,7 +7,7 @@ import {
   previewSm2Options,
 } from '../sm2.js';
 import { EXTENDED_DICT_WORDS } from '../vocab/extendedDict.js';
-import { getStatsSummary } from './health.js';
+import { getBookScopeClause, getStatsSummary } from './health.js';
 
 const router = Router();
 
@@ -49,6 +49,7 @@ function mapWordDto(row, { now = new Date(), queueReason = null } = {}) {
     sceneKey: row.scene_key,
     sceneCaption: row.scene_caption,
     topic: row.topic,
+    isCore: Boolean(row.is_core),
     isCustom: Boolean(row.is_custom),
     confusable,
     ...(queueReason ? { queueReason } : {}),
@@ -113,6 +114,7 @@ router.get('/queue', (req, res) => {
   const rawMode = String(req.query.mode || 'mixed').trim();
   const mode = ['mixed', 'plan', 'due', 'new', 'ahead'].includes(rawMode) ? rawMode : 'mixed';
 
+  const bookWhere = getBookScopeClause(summary.wordBook, 'w');
   const topicSql = hasTopic ? 'AND w.topic = ?' : '';
   const topicParams = hasTopic ? [topic] : [];
 
@@ -131,7 +133,7 @@ router.get('/queue', (req, res) => {
       SELECT COUNT(*) AS count
       FROM words w
       JOIN word_progress p ON p.word_id = w.id
-      WHERE p.status != 'new' AND p.next_review_at IS NOT NULL AND p.next_review_at <= ?
+      WHERE ${bookWhere} AND p.status != 'new' AND p.next_review_at IS NOT NULL AND p.next_review_at <= ?
       ${topicSql}
     `).get(nowStr, ...topicParams)?.count || 0
   );
@@ -141,7 +143,7 @@ router.get('/queue', (req, res) => {
       SELECT COUNT(*) AS count
       FROM words w
       JOIN word_progress p ON p.word_id = w.id
-      WHERE p.status = 'new'
+      WHERE ${bookWhere} AND p.status = 'new'
       ${topicSql}
     `).get(...topicParams)?.count || 0
   );
@@ -174,7 +176,7 @@ router.get('/queue', (req, res) => {
             p.interval_days, p.ease_factor, p.last_reviewed_at, p.next_review_at, p.pinned_at
           FROM words w
           JOIN word_progress p ON p.word_id = w.id
-          WHERE p.status != 'new' AND p.next_review_at IS NOT NULL AND p.next_review_at <= ?
+          WHERE ${bookWhere} AND p.status != 'new' AND p.next_review_at IS NOT NULL AND p.next_review_at <= ?
           ${topicSql}
           ORDER BY p.next_review_at ASC, p.familiarity ASC, w.id ASC
           LIMIT ?
@@ -194,9 +196,9 @@ router.get('/queue', (req, res) => {
             p.interval_days, p.ease_factor, p.last_reviewed_at, p.next_review_at, p.pinned_at
           FROM words w
           JOIN word_progress p ON p.word_id = w.id
-          WHERE p.status = 'new'
+          WHERE ${bookWhere} AND p.status = 'new'
           ${topicSql}
-          ORDER BY w.is_custom DESC, w.id ASC
+          ORDER BY w.is_custom DESC, w.is_core DESC, w.id ASC
           LIMIT ?
         `).all(...topicParams, limit)
       : [];
@@ -211,7 +213,7 @@ router.get('/queue', (req, res) => {
             p.interval_days, p.ease_factor, p.last_reviewed_at, p.next_review_at, p.pinned_at
           FROM words w
           JOIN word_progress p ON p.word_id = w.id
-          WHERE p.status != 'new'
+          WHERE ${bookWhere} AND p.status != 'new'
           ${topicSql}
           ORDER BY p.familiarity ASC, p.next_review_at ASC, w.id ASC
           LIMIT ?
@@ -243,6 +245,7 @@ router.get('/queue', (req, res) => {
       meta: {
         limit,
         mode,
+        wordBook: summary.wordBook,
         topic: hasTopic ? topic : '全部',
         dailyGoal: summary.dailyGoal,
         reviewedToday: summary.reviewedToday,
@@ -260,7 +263,7 @@ router.get('/queue', (req, res) => {
   });
 });
 
-// 查词与学习计划检索接口：同时检索纲内词库（支持插队优先学）与高频超纲拓展词典（支持一键并入计划）
+// 查词与学习计划检索接口：同时检索全量六级大纲词库（支持插队优先学）与高频超纲拓展词典（支持一键并入计划）
 router.get('/lookup', (req, res) => {
   const now = new Date();
   const rawQuery = String(req.query.q || '').trim();
@@ -271,25 +274,26 @@ router.get('/lookup', (req, res) => {
     });
   }
 
-  const allLibraryRows = db.prepare(`
+  const planRows = db.prepare(`
     SELECT
       w.*,
       p.status, p.familiarity, p.review_count, p.mistake_count,
       p.interval_days, p.ease_factor, p.last_reviewed_at, p.next_review_at, p.pinned_at
     FROM words w
     LEFT JOIN word_progress p ON p.word_id = w.id
-    ORDER BY p.pinned_at DESC, w.is_custom DESC, w.id ASC
+    WHERE p.pinned_at IS NOT NULL OR w.is_custom = 1
+    ORDER BY p.pinned_at DESC, w.is_custom DESC, w.id DESC
+    LIMIT 40
   `).all();
+  const myPlanWords = planRows.map((r) => mapWordDto(r, { now }));
 
-  const existingWordSet = new Set(allLibraryRows.map((r) => r.word.toLowerCase()));
-  const myPlanWords = allLibraryRows
-    .filter((r) => Boolean(r.pinned_at) || Boolean(r.is_custom))
-    .map((r) => mapWordDto(r, { now }));
+  const customWordRows = db.prepare('SELECT lower(word) AS w FROM words WHERE is_custom = 1').all();
+  const customWordSet = new Set(customWordRows.map((r) => r.w));
 
   const kw = rawQuery.toLowerCase();
   if (!kw) {
     const featuredExtended = EXTENDED_DICT_WORDS.filter(
-      (item) => !existingWordSet.has(item.word.toLowerCase())
+      (item) => !customWordSet.has(item.word.toLowerCase())
     )
       .slice(0, 8)
       .map(mapExtendedPreviewDto);
@@ -307,23 +311,34 @@ router.get('/lookup', (req, res) => {
     });
   }
 
-  const inLibrary = allLibraryRows
-    .filter(
-      (r) =>
-        r.word.toLowerCase().includes(kw) ||
-        r.meaning_zh.toLowerCase().includes(kw)
-    )
-    .sort((a, b) => {
-      const aExact = a.word.toLowerCase() === kw ? 0 : a.word.toLowerCase().startsWith(kw) ? 1 : 2;
-      const bExact = b.word.toLowerCase() === kw ? 0 : b.word.toLowerCase().startsWith(kw) ? 1 : 2;
-      return aExact - bExact || a.id - b.id;
-    })
-    .slice(0, 12)
-    .map((r) => mapWordDto(r, { now }));
+  const escaped = kw.replace(/[\\%_]/g, '\\$&');
+  const matchedRows = db.prepare(`
+    SELECT
+      w.*,
+      p.status, p.familiarity, p.review_count, p.mistake_count,
+      p.interval_days, p.ease_factor, p.last_reviewed_at, p.next_review_at, p.pinned_at
+    FROM words w
+    LEFT JOIN word_progress p ON p.word_id = w.id
+    WHERE lower(w.word) LIKE ? ESCAPE '\\' OR lower(w.meaning_zh) LIKE ? ESCAPE '\\'
+    ORDER BY
+      CASE
+        WHEN lower(w.word) = ? THEN 0
+        WHEN lower(w.word) LIKE ? ESCAPE '\\' THEN 1
+        ELSE 2
+      END,
+      w.is_core DESC,
+      w.id ASC
+    LIMIT 15
+  `).all(`%${escaped}%`, `%${escaped}%`, kw, `${escaped}%`);
+
+  const inLibrary = matchedRows.map((r) => mapWordDto(r, { now }));
+  const exactInLibrary = Boolean(
+    db.prepare('SELECT 1 FROM words WHERE lower(word) = ? LIMIT 1').get(kw)
+  );
 
   const extendedMatches = EXTENDED_DICT_WORDS.filter(
     (item) =>
-      !existingWordSet.has(item.word.toLowerCase()) &&
+      !customWordSet.has(item.word.toLowerCase()) &&
       (item.word.toLowerCase().includes(kw) || item.meaning_zh.toLowerCase().includes(kw))
   )
     .sort((a, b) => {
@@ -336,8 +351,7 @@ router.get('/lookup', (req, res) => {
 
   const isCleanEnglish = /^[a-zA-Z][a-zA-Z-]{1,30}$/.test(rawQuery);
   const exactExists =
-    existingWordSet.has(kw) ||
-    EXTENDED_DICT_WORDS.some((item) => item.word.toLowerCase() === kw);
+    exactInLibrary || EXTENDED_DICT_WORDS.some((item) => item.word.toLowerCase() === kw);
 
   return res.json({
     ok: true,
@@ -747,10 +761,11 @@ router.post('/:id/restore', (req, res) => {
   });
 });
 
-// 词库总览检索接口（支持关键词、话题与掌握状态筛选，并对 LIKE 通配符安全转义）
+// 词库总览检索接口（支持词书切换、分页懒加载、关键词、话题与掌握状态筛选）
 router.get('/', (req, res) => {
   const now = new Date();
   const nowStr = formatLocalDateTime(now);
+  const summary = getStatsSummary();
   const rawSearch = String(req.query.search || '').trim();
   if (rawSearch.length > 50) {
     return res.status(400).json({
@@ -761,13 +776,24 @@ router.get('/', (req, res) => {
   const escapedSearch = rawSearch.replace(/[\\%_]/g, '\\$&');
   const topic = String(req.query.topic || '').trim();
   const statusFilter = String(req.query.status || '').trim();
+  const rawBook = String(req.query.book || summary.wordBook || 'full').trim();
+  const activeBook = rawBook === 'core' ? 'core' : 'full';
+
+  const rawLimit = req.query.limit !== undefined ? Number(req.query.limit) : 60;
+  const limit = Number.isFinite(rawLimit) ? Math.max(10, Math.min(200, Math.round(rawLimit))) : 60;
+  const rawOffset = req.query.offset !== undefined ? Number(req.query.offset) : 0;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.round(rawOffset)) : 0;
 
   const clauses = [];
   const params = [];
 
+  if (activeBook === 'core') {
+    clauses.push('(w.is_core = 1 OR w.is_custom = 1)');
+  }
   if (escapedSearch) {
-    clauses.push("(w.word LIKE ? ESCAPE '\\' OR w.meaning_zh LIKE ? ESCAPE '\\')");
-    params.push(`%${escapedSearch}%`, `%${escapedSearch}%`);
+    clauses.push("(lower(w.word) LIKE ? ESCAPE '\\' OR lower(w.meaning_zh) LIKE ? ESCAPE '\\')");
+    const kw = escapedSearch.toLowerCase();
+    params.push(`%${kw}%`, `%${kw}%`);
   }
   if (topic && topic !== '全部') {
     clauses.push('w.topic = ?');
@@ -784,6 +810,15 @@ router.get('/', (req, res) => {
   }
 
   const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const totalFiltered = Number(
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM words w
+      LEFT JOIN word_progress p ON p.word_id = w.id
+      ${whereSql}
+    `).get(...params)?.count || 0
+  );
+
   const rows = db.prepare(`
     SELECT
       w.*,
@@ -792,8 +827,9 @@ router.get('/', (req, res) => {
     FROM words w
     LEFT JOIN word_progress p ON p.word_id = w.id
     ${whereSql}
-    ORDER BY p.pinned_at DESC, w.is_custom DESC, w.id ASC
-  `).all(...params);
+    ORDER BY p.pinned_at DESC, w.is_custom DESC, w.is_core DESC, w.id ASC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, offset);
 
   const topics = db.prepare('SELECT DISTINCT topic FROM words ORDER BY topic ASC').all().map((r) => r.topic);
 
@@ -802,7 +838,12 @@ router.get('/', (req, res) => {
     data: {
       items: rows.map((row) => mapWordDto(row, { now })),
       topics,
-      total: rows.length,
+      total: totalFiltered,
+      totalFiltered,
+      offset,
+      limit,
+      hasMore: offset + rows.length < totalFiltered,
+      activeBook,
     },
   });
 });

@@ -12,6 +12,7 @@ import {
   STATUS_META,
   formatShortTime,
   getWordSyllables,
+  hasBuiltInWordAudio,
   hasNativeEnglishTTS,
   highlightWordParts,
   preloadWordAudio,
@@ -60,6 +61,8 @@ export default function LearnPage({
   const [topics, setTopics] = useState(['全部']);
   const [dailyGoal, setDailyGoal] = useState(summary?.dailyGoal || 10);
   const [accent, setAccent] = useState(summary?.accent || 'us');
+  const [wordBook, setWordBook] = useState(summary?.wordBook || 'full');
+  const [switchingBook, setSwitchingBook] = useState(false);
   const [learnerName, setLearnerName] = useState(summary?.learnerName || '六级备考同学');
 
   const [filterOpen, setFilterOpen] = useState(false);
@@ -110,6 +113,9 @@ export default function LearnPage({
     if (summary?.accent) {
       setAccent(summary.accent);
       if (!planOpen) setDraftAccent(summary.accent);
+    }
+    if (summary?.wordBook) {
+      setWordBook(summary.wordBook);
     }
     if (summary?.learnerName) {
       setLearnerName(summary.learnerName);
@@ -204,6 +210,23 @@ export default function LearnPage({
       }
     } catch {
       // ignore
+    }
+  }
+
+  async function handleBookChange(nextBook) {
+    if (nextBook === wordBook || switchingBook) return;
+    setSwitchingBook(true);
+    setWordBook(nextBook);
+    try {
+      const updated = await updateSettings({ wordBook: nextBook });
+      if (updated?.summary && onSummaryUpdate) {
+        onSummaryUpdate(updated.summary);
+      }
+      await loadQueue({ mode: queueMode, topic: selectedTopic, limit: dailyGoal });
+    } catch (err) {
+      setError(err.message || '切换词书失败，请重试');
+    } finally {
+      setSwitchingBook(false);
     }
   }
 
@@ -511,7 +534,9 @@ export default function LearnPage({
   ]);
 
   const reviewedToday = summary?.reviewedToday ?? queueMeta?.reviewedToday ?? 0;
-  const totalWords = summary?.totalWords ?? 60;
+  const totalWords = summary?.totalWords ?? 2947;
+  const coreWordsCount = summary?.coreWordsCount ?? 60;
+  const fullSyllabusCount = summary?.fullSyllabusCount ?? totalWords;
   const masteredCount = summary?.mastered ?? 0;
   const dueTotal = summary?.dueCount ?? queueMeta?.totalDue ?? 0;
   const pinnedTotal = summary?.pinnedPlanCount ?? queueMeta?.totalPinned ?? 0;
@@ -753,9 +778,13 @@ export default function LearnPage({
                     <span>
                       {speakingKey === 'word'
                         ? '正在发音...'
-                        : accent === 'us'
-                          ? '清晰美音'
-                          : '清晰英音'}
+                        : hasBuiltInWordAudio(currentWord.word)
+                          ? accent === 'us'
+                            ? '清晰美音'
+                            : '清晰英音'
+                          : accent === 'us'
+                            ? '朗读美音'
+                            : '朗读英音'}
                     </span>
                   </button>
                   <button type="button" className="btn btn--ghost btn--sm" onClick={handleToggleAccent}>
@@ -981,6 +1010,7 @@ export default function LearnPage({
       ) : activeTab === 'catalog' ? (
         <WordCatalogPanel
           accent={accent}
+          wordBook={wordBook}
           onToggleAccent={handleToggleAccent}
           onReviewSuccess={handlePlanUpdatedAndReload}
           onSpeechUnsupported={() =>
@@ -1005,7 +1035,9 @@ export default function LearnPage({
           <div className="hub-main-card">
             <div className="hub-main-card__top">
               <div>
-                <span className="pill pill--sage">六级语境计划 · {learnerName}</span>
+                <span className="pill pill--sage">
+                  {wordBook === 'core' ? '高频精讲核心包' : '六级完整大纲'} · {learnerName}
+                </span>
                 <h1 className="hub-goal-title">
                   今日已学 <strong>{reviewedToday}</strong> / {dailyGoal} 词
                 </h1>
@@ -1021,6 +1053,31 @@ export default function LearnPage({
                 }}
               >
                 {planOpen ? '收起设置' : '调整计划'}
+              </button>
+            </div>
+
+            <div className="hub-book-switch" role="tablist" aria-label="双层词书切换">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={wordBook === 'full'}
+                disabled={switchingBook}
+                className={`hub-book-pill ${wordBook === 'full' ? 'hub-book-pill--active' : ''}`}
+                onClick={() => handleBookChange('full')}
+              >
+                <span>六级完整大纲</span>
+                <strong>{fullSyllabusCount} 词</strong>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={wordBook === 'core'}
+                disabled={switchingBook}
+                className={`hub-book-pill ${wordBook === 'core' ? 'hub-book-pill--active' : ''}`}
+                onClick={() => handleBookChange('core')}
+              >
+                <span>高频精讲核心包</span>
+                <strong>{coreWordsCount} 词</strong>
               </button>
             </div>
 

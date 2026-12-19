@@ -252,7 +252,7 @@ function handleRecordWordReview(args = {}) {
   }
 
   if (!row) {
-    throw new Error('未在词境 CET-6 的 60 词库中找到该单词');
+    throw new Error('未在词境 CET-6 词库中找到该单词');
   }
 
   const now = new Date();
@@ -385,7 +385,7 @@ function handleGenerateCet6Passage(args = {}) {
         match = byWord.get(token.trim().toLowerCase());
       }
       if (!match) {
-        throw new Error(`单词「${token}」不在词境 CET-6 的 60 词库中`);
+        throw new Error(`单词「${token}」不在词境 CET-6 词库中`);
       }
       if (!seen.has(match.id)) {
         seen.add(match.id);
@@ -563,7 +563,7 @@ const TOOL_DEFINITIONS = [
 const server = new Server(
   {
     name: 'cijing-cet6-mcp',
-    version: '1.2.0',
+    version: '2.0.0',
   },
   {
     capabilities: {
@@ -629,8 +629,8 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => ({
     },
     {
       uri: 'cijing://words/catalog',
-      name: '词境 CET-6 60 词核心词库索引',
-      description: '全部 60 个自编六级高频词及其当前掌握状态与熟练度',
+      name: '词境 CET-6 完整六级大纲词库索引',
+      description: '完整六级大纲词库（含 60 词高频精讲核心包与完整六级大纲词条）及其当前掌握状态与熟练度',
       mimeType: 'application/json',
     },
   ],

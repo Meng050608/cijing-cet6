@@ -23,6 +23,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
   const [learnerName, setLearnerName] = useState(summary?.learnerName || '六级备考同学');
   const [dailyGoal, setDailyGoal] = useState(String(summary?.dailyGoal || 10));
   const [accent, setAccent] = useState(summary?.accent || 'us');
+  const [wordBook, setWordBook] = useState(summary?.wordBook || 'full');
   const [aiMode, setAiMode] = useState(summary?.aiMode || 'builtin');
   const [llmBaseUrl, setLlmBaseUrl] = useState('');
   const [llmModel, setLlmModel] = useState('');
@@ -55,6 +56,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
         setLearnerName(settingsData.learnerName || '六级备考同学');
         setDailyGoal(String(settingsData.dailyGoal || 10));
         setAccent(settingsData.accent || 'us');
+        setWordBook(settingsData.wordBook === 'core' ? 'core' : 'full');
         setAiMode(settingsData.aiMode || 'builtin');
         setLlmBaseUrl(settingsData.llmBaseUrl || '');
         setLlmModel(settingsData.llmModel || '');
@@ -104,6 +106,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
         learnerName: trimmedName,
         dailyGoal: goalNum,
         accent,
+        wordBook,
         aiMode,
         llmBaseUrl: trimmedUrl,
         llmModel: llmModel.trim(),
@@ -125,9 +128,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
       if (data.summary && onSummaryUpdate) {
         onSummaryUpdate(data.summary);
       }
-      setDashboard((prev) =>
-        prev && data.summary ? { ...prev, summary: { ...prev.summary, ...data.summary } } : prev
-      );
+      await loadAll();
     } catch (err) {
       setSaveError(err.message || '保存设置失败');
     } finally {
@@ -163,7 +164,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
           </div>
           <h1 className="hero-title">学习数据看板与本地偏好设置</h1>
           <p className="hero-desc">
-            实时聚合 60 词六级核心库的掌握分布、SM-2 遗忘曲线复习排期、脱图测验与 AI 串词轨迹，并统一管理本地发音与可选标准大模型兼容接口。
+            实时聚合当前词书（{s.wordBook === 'core' ? '高频精讲核心包' : '六级完整大纲'} · {totalWords} 词）的掌握分布、SM-2 遗忘曲线复习排期、脱图测验与 AI 串词轨迹，并统一管理本地发音与可选标准大模型兼容接口。
           </p>
         </div>
 
@@ -445,6 +446,18 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
                 >
                   <option value="us">美式发音（en-US）</option>
                   <option value="uk">英式发音（en-GB）</option>
+                </select>
+              </label>
+
+              <label className="plan-field">
+                <span>当前学习词书</span>
+                <select
+                  className="text-input"
+                  value={wordBook}
+                  onChange={(e) => setWordBook(e.target.value)}
+                >
+                  <option value="full">六级完整大纲（{s.fullSyllabusCount ?? totalWords} 词 · 推荐）</option>
+                  <option value="core">高频精讲核心包（{s.coreWordsCount ?? 60} 词 · 全内置双口音）</option>
                 </select>
               </label>
             </div>

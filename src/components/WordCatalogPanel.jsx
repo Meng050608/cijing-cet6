@@ -9,10 +9,13 @@ import {
   STATUS_META,
   formatShortTime,
   getWordSyllables,
+  hasBuiltInWordAudio,
   hasNativeEnglishTTS,
   highlightWordParts,
   speakText,
 } from '../utils/speech.js';
+
+const PAGE_SIZE = 50;
 
 const STATUS_FILTERS = [
   { key: 'all', label: '全部状态' },
@@ -26,11 +29,16 @@ const STATUS_FILTERS = [
 
 export default function WordCatalogPanel({
   accent,
+  wordBook = 'full',
   onToggleAccent,
   onReviewSuccess,
   onSpeechUnsupported,
 }) {
   const [words, setWords] = useState([]);
+  const [totalFiltered, setTotalFiltered] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [bookFilter, setBookFilter] = useState(wordBook === 'core' ? 'core' : 'full');
   const [topics, setTopics] = useState(['全部']);
   const [selectedTopic, setSelectedTopic] = useState('全部');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -44,28 +52,58 @@ export default function WordCatalogPanel({
   const nativeTtsReady = hasNativeEnglishTTS();
   const browserMode = isBrowserStandaloneMode();
 
-  async function loadWords(nextSearch = search, nextTopic = selectedTopic, nextStatus = statusFilter) {
-    setLoading(true);
+  async function loadWords(
+    nextSearch = search,
+    nextTopic = selectedTopic,
+    nextStatus = statusFilter,
+    nextBook = bookFilter,
+    { append = false, offset = 0 } = {}
+  ) {
+    if (append) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+    }
     setError('');
     try {
-      const data = await fetchWords({ search: nextSearch, topic: nextTopic, status: nextStatus });
-      setWords(data.items || []);
+      const data = await fetchWords({
+        search: nextSearch,
+        topic: nextTopic,
+        status: nextStatus,
+        book: nextBook,
+        limit: PAGE_SIZE,
+        offset,
+      });
+      const fetched = data.items || [];
+      setTotalFiltered(Number(data.totalFiltered ?? data.total ?? fetched.length));
+      setHasMore(Boolean(data.hasMore));
       setTopics(['全部', ...(data.topics || [])]);
-      if (data.items?.length) {
-        setActiveId((prev) => (data.items.some((w) => w.id === prev) ? prev : data.items[0].id));
+      if (append) {
+        setWords((prev) => {
+          const seen = new Set(prev.map((w) => w.id));
+          return [...prev, ...fetched.filter((w) => !seen.has(w.id))];
+        });
       } else {
-        setActiveId(null);
+        setWords(fetched);
+        if (fetched.length) {
+          setActiveId((prev) => (fetched.some((w) => w.id === prev) ? prev : fetched[0].id));
+        } else {
+          setActiveId(null);
+        }
       }
     } catch (err) {
       setError(err.message || '加载词库失败，请确认后端服务已启动');
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }
 
   useEffect(() => {
-    loadWords('', '全部', 'all');
-  }, []);
+    const targetBook = wordBook === 'core' ? 'core' : 'full';
+    setBookFilter(targetBook);
+    loadWords('', '全部', 'all', targetBook);
+  }, [wordBook]);
 
   const activeWord = words.find((item) => item.id === activeId) || words[0] || null;
 
@@ -92,18 +130,18 @@ export default function WordCatalogPanel({
 
   function handleSearchSubmit(event) {
     event.preventDefault();
-    loadWords(search, selectedTopic, statusFilter);
+    loadWords(search, selectedTopic, statusFilter, bookFilter);
   }
 
   return (
     <div className="catalog-stack">
       <div className="toolbar-card">
         <form className="search-row" onSubmit={handleSearchSubmit}>
-                  <input
+          <input
             type="text"
             className="text-input"
             maxLength={50}
-            placeholder="搜索英文单词或中文释义..."
+            placeholder="搜索完整六级大纲（英文单词或中文释义）..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -116,7 +154,7 @@ export default function WordCatalogPanel({
               className="btn btn--ghost"
               onClick={() => {
                 setSearch('');
-                loadWords('', selectedTopic, statusFilter);
+                loadWords('', selectedTopic, statusFilter, bookFilter);
               }}
             >
               清空
@@ -125,6 +163,29 @@ export default function WordCatalogPanel({
         </form>
 
         <div className="filter-groups">
+          <div className="topic-row" role="tablist" aria-label="词书层级切换">
+            <button
+              type="button"
+              className={`chip ${bookFilter === 'full' ? 'chip--active' : ''}`}
+              onClick={() => {
+                setBookFilter('full');
+                loadWords(search, selectedTopic, statusFilter, 'full');
+              }}
+            >
+              完整六级大纲
+            </button>
+            <button
+              type="button"
+              className={`chip ${bookFilter === 'core' ? 'chip--active' : ''}`}
+              onClick={() => {
+                setBookFilter('core');
+                loadWords(search, selectedTopic, statusFilter, 'core');
+              }}
+            >
+              高频精讲核心包 (60)
+            </button>
+          </div>
+
           <div className="topic-row" role="tablist" aria-label="六级话题筛选">
             {topics.map((topic) => (
               <button
@@ -133,7 +194,7 @@ export default function WordCatalogPanel({
                 className={`chip ${selectedTopic === topic ? 'chip--active' : ''}`}
                 onClick={() => {
                   setSelectedTopic(topic);
-                  loadWords(search, topic, statusFilter);
+                  loadWords(search, topic, statusFilter, bookFilter);
                 }}
               >
                 {topic}
@@ -149,7 +210,7 @@ export default function WordCatalogPanel({
                 className={`chip chip--soft ${statusFilter === st.key ? 'chip--active-amber' : ''}`}
                 onClick={() => {
                   setStatusFilter(st.key);
-                  loadWords(search, selectedTopic, st.key);
+                  loadWords(search, selectedTopic, st.key, bookFilter);
                 }}
               >
                 {st.label}
@@ -178,7 +239,7 @@ export default function WordCatalogPanel({
           <button
             type="button"
             className="btn btn--primary"
-            onClick={() => loadWords(search, selectedTopic, statusFilter)}
+            onClick={() => loadWords(search, selectedTopic, statusFilter, bookFilter)}
           >
             重新加载
           </button>
@@ -186,7 +247,7 @@ export default function WordCatalogPanel({
       ) : words.length === 0 ? (
         <div className="state-card">
           <h3>没有找到符合筛选条件的单词</h3>
-          <p>可以清空关键词，或切回“全部话题”与“全部状态”查看全部 60 个六级词条。</p>
+          <p>可以清空关键词，或切回“完整六级大纲”与“全部状态”浏览全部词条。</p>
           <button
             type="button"
             className="btn btn--ghost"
@@ -194,7 +255,8 @@ export default function WordCatalogPanel({
               setSearch('');
               setSelectedTopic('全部');
               setStatusFilter('all');
-              loadWords('', '全部', 'all');
+              setBookFilter('full');
+              loadWords('', '全部', 'all', 'full');
             }}
           >
             重置筛选条件
@@ -204,8 +266,12 @@ export default function WordCatalogPanel({
         <div className="preview-grid">
           <div className="word-list-card">
             <div className="card-head">
-              <h2>词库列表（{words.length} 词）</h2>
-              <span className="muted-text">点击查看助记与曲线</span>
+              <h2>
+                词库列表（{totalFiltered} 词）
+              </h2>
+              <span className="muted-text">
+                已展示 {words.length}/{totalFiltered}
+              </span>
             </div>
             <ul className="word-list">
               {words.map((item) => {
@@ -224,6 +290,7 @@ export default function WordCatalogPanel({
                         <div className="word-row__title">
                           <strong>{item.word}</strong>
                           <span className="tag-mini">{item.pos}</span>
+                          {item.isCore ? <span className="tag-mini">精讲</span> : null}
                           {item.progress?.isDue ? <span className="due-dot" title="已到期需复习" /> : null}
                         </div>
                         <p className="word-row__meaning">{item.meaningZh}</p>
@@ -237,6 +304,25 @@ export default function WordCatalogPanel({
                 );
               })}
             </ul>
+            {hasMore ? (
+              <div style={{ padding: '12px 4px 4px', textAlign: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn--subtle btn--sm"
+                  disabled={loadingMore}
+                  onClick={() =>
+                    loadWords(search, selectedTopic, statusFilter, bookFilter, {
+                      append: true,
+                      offset: words.length,
+                    })
+                  }
+                >
+                  {loadingMore
+                    ? '正在加载...'
+                    : `加载更多（剩余 ${Math.max(0, totalFiltered - words.length)} 词）`}
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {activeWord ? (
@@ -277,7 +363,15 @@ export default function WordCatalogPanel({
                         else if (onSpeechUnsupported) onSpeechUnsupported();
                       }}
                     >
-                      {speakingWord ? '正在发音...' : accent === 'us' ? '清晰美音' : '清晰英音'}
+                      {speakingWord
+                        ? '正在发音...'
+                        : hasBuiltInWordAudio(activeWord.word)
+                          ? accent === 'us'
+                            ? '清晰美音'
+                            : '清晰英音'
+                          : accent === 'us'
+                            ? '朗读美音'
+                            : '朗读英音'}
                     </button>
                     <button type="button" className="btn btn--ghost btn--sm" onClick={onToggleAccent}>
                       切{accent === 'us' ? '英音' : '美音'}

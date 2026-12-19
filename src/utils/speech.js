@@ -89,11 +89,20 @@ const BUILTIN_AUDIO_WORDS = new Set(Object.keys(WORD_SYLLABLES));
 
 let activeAudio = null;
 const audioPreloadCache = new Map();
+const remoteAudioUrlCache = new Map();
 
 export function getWordSyllables(word) {
   if (!word) return '';
   const key = String(word).trim().toLowerCase();
-  return WORD_SYLLABLES[key] || word;
+  if (WORD_SYLLABLES[key]) return WORD_SYLLABLES[key];
+  // 对大纲词做轻量音节切分（仅多音节词展示，避免单音节重复显示）
+  if (key.length < 6 || !/^[a-z]+$/.test(key)) return key;
+  const rough = key
+    .replace(/(tion|sion|ment|ness|able|ible|ious|eous|ally|ical|ity|ize|ise|ate|ful|less|ing|ous|ive)$/i, '·$1')
+    .replace(/^(inter|trans|super|under|counter|over|anti|auto|multi|micro|extra|pre|pro|sub|dis|mis|non|un|re|de|ex|con|com|in|im)(?=[a-z]{3,})/i, '$1·')
+    .replace(/·+/g, '·')
+    .replace(/^·|·$/g, '');
+  return rough || key;
 }
 
 export function hasBuiltInWordAudio(word) {
@@ -189,68 +198,58 @@ export function stopSpeaking() {
   }
 }
 
-/**
- * 统一语音播放入口：
- * 1. 核心 60 词优先播放内置高清晰原生美音/英音 MP3（微信/移动端/离线单文件全兼容）；
- * 2. 例句或拓展词严格匹配原生英文语音包，无原生英语语音时不强行吐模糊中文腔。
- */
-export function speakText(text, accent = 'us', rateOrOptions = 0.92) {
-  if (typeof window === 'undefined' || !text) {
-    return false;
+async function fetchRemoteDictionaryAudio(slug, accent = 'us') {
+  const cacheKey = `${accent}:${slug}`;
+  if (remoteAudioUrlCache.has(cacheKey)) {
+    return remoteAudioUrlCache.get(cacheKey);
   }
-
-  const opts =
-    typeof rateOrOptions === 'object' && rateOrOptions !== null
-      ? rateOrOptions
-      : { rate: Number(rateOrOptions) || 0.92 };
-  const rate = Number(opts.rate) || 0.92;
-  const { onStart, onEnd, onError } = opts;
-
-  stopSpeaking();
-
-  const trimmed = String(text).trim();
-  const slug = trimmed.toLowerCase();
-
-  if (BUILTIN_AUDIO_WORDS.has(slug) && typeof Audio !== 'undefined') {
-    const src = resolveWordAudioSrc(slug, accent);
-    const audio = new Audio(src);
-    activeAudio = audio;
-
-    audio.onplay = () => {
-      if (onStart) onStart();
-    };
-    audio.onended = () => {
-      if (activeAudio === audio) activeAudio = null;
-      if (onEnd) onEnd();
-    };
-    audio.onerror = () => {
-      if (activeAudio === audio) activeAudio = null;
-      if (onEnd) onEnd();
-      if (onError) onError('音频加载失败，请稍后重试');
-    };
-
-    try {
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise.catch(() => {
-          if (activeAudio === audio) activeAudio = null;
-          if (onEnd) onEnd();
-          if (onError) onError('请再次轻点朗读按钮以允许音频播放');
-        });
-      }
-      return true;
-    } catch {
-      activeAudio = null;
-      if (onError) onError('当前环境无法播放音频');
-      return false;
+  if (typeof window === 'undefined' || window.location?.protocol === 'file:' || typeof fetch !== 'function') {
+    return '';
+  }
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 1800) : null;
+  try {
+    const res = await fetch(
+      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(slug)}`,
+      controller ? { signal: controller.signal } : undefined
+    );
+    if (!res.ok) {
+      remoteAudioUrlCache.set(cacheKey, '');
+      return '';
     }
+    const json = await res.json();
+    const phonetics = [];
+    if (Array.isArray(json)) {
+      for (const entry of json) {
+        if (Array.isArray(entry?.phonetics)) {
+          for (const ph of entry.phonetics) {
+            if (ph?.audio && /^https?:\/\//i.test(ph.audio)) {
+              phonetics.push(ph.audio);
+            }
+          }
+        }
+      }
+    }
+    const targetTag = accent === 'uk' ? '-uk' : '-us';
+    const picked =
+      phonetics.find((u) => u.toLowerCase().includes(targetTag)) ||
+      phonetics[0] ||
+      '';
+    remoteAudioUrlCache.set(cacheKey, picked);
+    return picked;
+  } catch {
+    return '';
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
 
+function speakViaBrowserTTS(trimmed, accent, rate, { onStart, onEnd, onError }) {
   if (!hasNativeEnglishTTS()) {
-    if (onError) onError('当前浏览器暂不支持清晰英文整句朗读，请点击单词听标准发音');
+    if (onEnd) onEnd();
+    if (onError) onError('当前浏览器暂不支持清晰英文朗读，可切至高频精讲词听预置双口音原生音频');
     return false;
   }
-
   const utter = new SpeechSynthesisUtterance(trimmed);
   const voice = pickBestEnglishVoice(accent);
   if (voice) {
@@ -271,6 +270,120 @@ export function speakText(text, accent = 'us', rateOrOptions = 0.92) {
   };
   window.speechSynthesis.speak(utter);
   return true;
+}
+
+function playAudioUrl(src, { onStart, onEnd, onError, onFallback }) {
+  const audio = new Audio(src);
+  activeAudio = audio;
+
+  audio.onplay = () => {
+    if (onStart) onStart();
+  };
+  audio.onended = () => {
+    if (activeAudio === audio) activeAudio = null;
+    if (onEnd) onEnd();
+  };
+  audio.onerror = () => {
+    if (activeAudio === audio) activeAudio = null;
+    if (onFallback) {
+      onFallback();
+      return;
+    }
+    if (onEnd) onEnd();
+    if (onError) onError('音频加载失败，请稍后重试');
+  };
+
+  try {
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.catch(() => {
+        if (activeAudio === audio) activeAudio = null;
+        if (onFallback) {
+          onFallback();
+          return;
+        }
+        if (onEnd) onEnd();
+        if (onError) onError('请再次轻点朗读按钮以允许音频播放');
+      });
+    }
+    return true;
+  } catch {
+    activeAudio = null;
+    if (onFallback) {
+      onFallback();
+      return true;
+    }
+    if (onError) onError('当前环境无法播放音频');
+    return false;
+  }
+}
+
+/**
+ * 分层统一语音播放入口：
+ * 1. Tier 1（84 词高频精讲核心词 + 超纲精选词）：优先播放内置高清晰原生美音/英音 MP3（离线/微信秒播）；
+ * 2. Tier 2（完整六级大纲 2,887 词与自建单词）：在线优先拉取开源词典真人原声 MP3（内存缓存），离线或无原声时平滑降级原生英文语音包；
+ * 3. 例句严格匹配原生英文语音包，无原生英语语音时不强行吐模糊中文腔。
+ */
+export function speakText(text, accent = 'us', rateOrOptions = 0.92) {
+  if (typeof window === 'undefined' || !text) {
+    return false;
+  }
+
+  const opts =
+    typeof rateOrOptions === 'object' && rateOrOptions !== null
+      ? rateOrOptions
+      : { rate: Number(rateOrOptions) || 0.92 };
+  const rate = Number(opts.rate) || 0.92;
+  const { onStart, onEnd, onError } = opts;
+
+  stopSpeaking();
+
+  const trimmed = String(text).trim();
+  const slug = trimmed.toLowerCase();
+
+  // Tier 1: 本地预置高清原生 MP3
+  if (BUILTIN_AUDIO_WORDS.has(slug) && typeof Audio !== 'undefined') {
+    return playAudioUrl(resolveWordAudioSrc(slug, accent), { onStart, onEnd, onError });
+  }
+
+  // Tier 2: 完整大纲单词在线拉取开源词典原声 MP3（带缓存），离线自动降级浏览器英文语音
+  const isSingleWord = /^[a-z][a-z-]{1,28}$/.test(slug);
+  if (
+    isSingleWord &&
+    typeof Audio !== 'undefined' &&
+    window.location?.protocol !== 'file:' &&
+    typeof fetch === 'function'
+  ) {
+    const cacheKey = `${accent}:${slug}`;
+    if (remoteAudioUrlCache.has(cacheKey)) {
+      const cachedUrl = remoteAudioUrlCache.get(cacheKey);
+      if (cachedUrl) {
+        return playAudioUrl(cachedUrl, {
+          onStart,
+          onEnd,
+          onError,
+          onFallback: () => speakViaBrowserTTS(trimmed, accent, rate, { onStart, onEnd, onError }),
+        });
+      }
+      return speakViaBrowserTTS(trimmed, accent, rate, { onStart, onEnd, onError });
+    }
+
+    fetchRemoteDictionaryAudio(slug, accent).then((url) => {
+      if (url) {
+        playAudioUrl(url, {
+          onStart,
+          onEnd,
+          onError,
+          onFallback: () => speakViaBrowserTTS(trimmed, accent, rate, { onStart, onEnd, onError }),
+        });
+      } else {
+        speakViaBrowserTTS(trimmed, accent, rate, { onStart, onEnd, onError });
+      }
+    });
+    return true;
+  }
+
+  return speakViaBrowserTTS(trimmed, accent, rate, { onStart, onEnd, onError });
 }
 
 export const STATUS_META = {

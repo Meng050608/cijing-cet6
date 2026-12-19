@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS words (
   scene_caption TEXT NOT NULL,                       -- 情景画面一句话说明
   confusable_json TEXT NOT NULL DEFAULT '[]',        -- 易混词对比数组 JSON（word / meaning / tip）
   topic TEXT NOT NULL DEFAULT '学术与社会',           -- 所属六级常考话题（科技/校园/社会/环保/经济/心理）
-  is_custom INTEGER NOT NULL DEFAULT 0,              -- 是否为用户查词后主动扩充入计划的超纲/自定义词（0=核心词, 1=自选扩充）
+  is_core INTEGER NOT NULL DEFAULT 0,                -- 是否为高频精讲核心包词条（1=60词高频精讲核心包, 0=完整大纲词条/自选词）
+  is_custom INTEGER NOT NULL DEFAULT 0,              -- 是否为用户查词后主动扩充入计划的超纲/自定义词（0=词库内置, 1=自选扩充）
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')) -- 入库时间
 );
 
@@ -57,6 +58,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   learner_name TEXT NOT NULL DEFAULT '六级备考同学',  -- 本地展示称呼（非账号体系）
   daily_goal INTEGER NOT NULL DEFAULT 10,            -- 每日背词目标数
   accent TEXT NOT NULL DEFAULT 'us',                 -- 发音偏好：us(美音) / uk(英音)
+  word_book TEXT NOT NULL DEFAULT 'full',            -- 当前词书：full(完整六级大纲) / core(高频精讲60词)
   ai_mode TEXT NOT NULL DEFAULT 'builtin',           -- AI 引擎模式：builtin / custom_llm
   llm_base_url TEXT NOT NULL DEFAULT '',             -- 可选标准大模型兼容接口地址
   llm_model TEXT NOT NULL DEFAULT '',                -- 可选自定义模型名称

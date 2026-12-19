@@ -3,6 +3,7 @@ import {
   fetchPracticeCandidates,
   fetchSettings,
   fetchStudySessions,
+  fetchWords,
   generatePracticePassage,
   submitPracticeQuiz,
   updateSettings,
@@ -78,6 +79,8 @@ export default function PracticePage({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTopic, setPickerTopic] = useState('全部');
   const [pickerSearch, setPickerSearch] = useState('');
+  const [remoteSearchPool, setRemoteSearchPool] = useState([]);
+  const [extraSelectedWords, setExtraSelectedWords] = useState({});
   const [passageTheme, setPassageTheme] = useState('auto');
   const [passageEngine, setPassageEngine] = useState(summary?.aiMode || 'builtin');
 
@@ -219,10 +222,54 @@ export default function PracticePage({
     }
   }, [activeTab, historyFilter, loadSessions]);
 
-  const wordPoolMap = useMemo(
-    () => new Map(wordPool.map((w) => [w.id, w])),
-    [wordPool]
-  );
+  useEffect(() => {
+    const kw = pickerSearch.trim();
+    if (!pickerOpen || !kw) {
+      setRemoteSearchPool([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetchWords({ search: kw, topic: pickerTopic, limit: 36, book: 'full' })
+        .then((res) => {
+          if (cancelled) return;
+          const mapped = (res.items || []).map((w) => ({
+            id: w.id,
+            word: w.word,
+            pos: w.pos,
+            meaningZh: w.meaningZh,
+            topic: w.topic,
+            status: w.progress?.status || 'new',
+            isCore: Boolean(w.isCore),
+            isCustom: Boolean(w.isCustom),
+            isPinned: Boolean(w.progress?.isPinned),
+            familiarity: Number(w.progress?.familiarity || 0),
+            mistakeCount: Number(w.progress?.mistakeCount || 0),
+          }));
+          setRemoteSearchPool(mapped);
+          setExtraSelectedWords((prev) => {
+            const next = { ...prev };
+            for (const item of mapped) next[item.id] = item;
+            return next;
+          });
+        })
+        .catch(() => {
+          if (!cancelled) setRemoteSearchPool([]);
+        });
+    }, 160);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [pickerOpen, pickerSearch, pickerTopic]);
+
+  const wordPoolMap = useMemo(() => {
+    const map = new Map(wordPool.map((w) => [w.id, w]));
+    for (const item of Object.values(extraSelectedWords)) {
+      if (!map.has(item.id)) map.set(item.id, item);
+    }
+    return map;
+  }, [wordPool, extraSelectedWords]);
 
   const selectedWords = useMemo(
     () => selectedWordIds.map((id) => wordPoolMap.get(id)).filter(Boolean),
@@ -231,6 +278,9 @@ export default function PracticePage({
 
   const filteredPool = useMemo(() => {
     const kw = pickerSearch.trim().toLowerCase();
+    if (kw && remoteSearchPool.length > 0) {
+      return remoteSearchPool;
+    }
     return wordPool.filter((w) => {
       if (pickerTopic !== '全部' && w.topic !== pickerTopic) return false;
       if (!kw) return true;
@@ -239,7 +289,7 @@ export default function PracticePage({
         w.meaningZh.toLowerCase().includes(kw)
       );
     });
-  }, [wordPool, pickerTopic, pickerSearch]);
+  }, [wordPool, remoteSearchPool, pickerTopic, pickerSearch]);
 
   const answeredCount = useMemo(
     () =>

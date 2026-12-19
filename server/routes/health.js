@@ -9,15 +9,38 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const mcpEntryAbsPath = path.resolve(__dirname, '../../mcp/server.js');
 const router = Router();
 
+export function getActiveWordBook() {
+  const row = db.prepare('SELECT word_book FROM app_settings WHERE id = 1').get();
+  return row?.word_book === 'core' ? 'core' : 'full';
+}
+
+export function getBookScopeClause(wordBook, alias = 'w') {
+  if (wordBook === 'core') {
+    return `(${alias}.is_core = 1 OR ${alias}.is_custom = 1)`;
+  }
+  return '1 = 1';
+}
+
 export function getStatsSummary() {
   const now = new Date();
   const nowStr = formatLocalDateTime(now);
   const todayStr = formatLocalDate(now);
 
+  const settings = db.prepare(`
+    SELECT learner_name, daily_goal, accent, word_book, ai_mode, llm_base_url, llm_model, llm_api_key
+    FROM app_settings
+    WHERE id = 1
+  `).get();
+
+  const wordBook = settings?.word_book === 'core' ? 'core' : 'full';
+  const bookWhere = getBookScopeClause(wordBook, 'w');
+
   const statusRows = db.prepare(`
-    SELECT status, COUNT(*) AS count
-    FROM word_progress
-    GROUP BY status
+    SELECT p.status, COUNT(*) AS count
+    FROM word_progress p
+    JOIN words w ON w.id = p.word_id
+    WHERE ${bookWhere}
+    GROUP BY p.status
   `).all();
 
   const counts = { new: 0, learning: 0, fuzzy: 0, mastered: 0 };
@@ -30,8 +53,20 @@ export function getStatsSummary() {
   const totalWords = counts.new + counts.learning + counts.fuzzy + counts.mastered;
   const studiedWords = counts.learning + counts.fuzzy + counts.mastered;
 
+  const coreWordsCount = Number(
+    db.prepare('SELECT COUNT(*) AS count FROM words WHERE is_core = 1').get()?.count || 0
+  );
+  const fullSyllabusCount = Number(
+    db.prepare('SELECT COUNT(*) AS count FROM words').get()?.count || 0
+  );
+
   const mistakeCount = Number(
-    db.prepare('SELECT COUNT(*) AS count FROM word_progress WHERE mistake_count > 0 OR status = ?').get('fuzzy')?.count || 0
+    db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM word_progress p
+      JOIN words w ON w.id = p.word_id
+      WHERE ${bookWhere} AND (p.mistake_count > 0 OR p.status = ?)
+    `).get('fuzzy')?.count || 0
   );
   const sessionsCount = Number(
     db.prepare('SELECT COUNT(*) AS count FROM study_sessions').get()?.count || 0
@@ -46,14 +81,16 @@ export function getStatsSummary() {
   const dueCount = Number(
     db.prepare(`
       SELECT COUNT(*) AS count
-      FROM word_progress
-      WHERE status != 'new' AND next_review_at IS NOT NULL AND next_review_at <= ?
+      FROM word_progress p
+      JOIN words w ON w.id = p.word_id
+      WHERE ${bookWhere} AND p.status != 'new' AND p.next_review_at IS NOT NULL AND p.next_review_at <= ?
     `).get(nowStr)?.count || 0
   );
   const avgRow = db.prepare(`
-    SELECT AVG(familiarity) AS avg_fam
-    FROM word_progress
-    WHERE status != 'new'
+    SELECT AVG(p.familiarity) AS avg_fam
+    FROM word_progress p
+    JOIN words w ON w.id = p.word_id
+    WHERE ${bookWhere} AND p.status != 'new'
   `).get();
   const avgFamiliarity = studiedWords > 0 ? Math.round(Number(avgRow?.avg_fam || 0)) : 0;
 
@@ -64,16 +101,13 @@ export function getStatsSummary() {
     db.prepare('SELECT COUNT(*) AS count FROM word_progress WHERE pinned_at IS NOT NULL').get()?.count || 0
   );
 
-  const settings = db.prepare(`
-    SELECT learner_name, daily_goal, accent, ai_mode, llm_base_url, llm_model, llm_api_key
-    FROM app_settings
-    WHERE id = 1
-  `).get();
-
   const dailyGoal = Number(settings?.daily_goal || 10);
 
   return {
     totalWords,
+    coreWordsCount,
+    fullSyllabusCount,
+    wordBook,
     studiedWords,
     ...counts,
     mistakeCount,
@@ -99,12 +133,15 @@ router.get('/health', (_req, res) => {
     ok: true,
     data: {
       service: 'cijing-cet6-api',
-      version: '1.2.0',
+      version: '2.0.0',
       runtimeMode: 'sqlite_server',
       nodeVersion: process.version,
       sqliteReady: true,
       dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
       totalWords: summary.totalWords,
+      coreWordsCount: summary.coreWordsCount,
+      fullSyllabusCount: summary.fullSyllabusCount,
+      wordBook: summary.wordBook,
       dueCount: summary.dueCount,
       reviewedToday: summary.reviewedToday,
       learnerName: summary.learnerName,
@@ -128,7 +165,8 @@ router.get('/stats/dashboard', (_req, res) => {
   const nowStr = formatLocalDateTime(now);
   const summary = getStatsSummary();
 
-  // 六大六级常考话题掌握分布
+  // 六大六级常考话题掌握分布（按当前词书统计）
+  const bookWhere = getBookScopeClause(summary.wordBook, 'w');
   const topicRows = db.prepare(`
     SELECT
       w.topic,
@@ -141,6 +179,7 @@ router.get('/stats/dashboard', (_req, res) => {
       AVG(CASE WHEN p.status != 'new' THEN p.familiarity ELSE NULL END) AS avg_fam
     FROM words w
     JOIN word_progress p ON p.word_id = w.id
+    WHERE ${bookWhere}
     GROUP BY w.topic
     ORDER BY MIN(w.id) ASC
   `).all();
@@ -293,7 +332,7 @@ router.get('/stats/dashboard', (_req, res) => {
       mcpStatus: {
         enabled: mcpReady,
         serverName: 'cijing-cet6-mcp',
-        version: '1.2.0',
+        version: '2.0.0',
         entryFile: 'mcp/server.js',
         dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
         mcpSessionsCount,
@@ -308,7 +347,7 @@ router.get('/stats/dashboard', (_req, res) => {
         ],
         resources: [
           'cijing://stats/summary（本地 SQLite 学习统计摘要 JSON）',
-          'cijing://words/catalog（60 词核心词库与掌握状态索引 JSON）',
+          'cijing://words/catalog（完整六级大纲词库与掌握状态索引 JSON）',
         ],
       },
     },
@@ -317,7 +356,7 @@ router.get('/stats/dashboard', (_req, res) => {
 
 router.get('/settings', (_req, res) => {
   const row = db.prepare(`
-    SELECT learner_name, daily_goal, accent, ai_mode, llm_base_url, llm_model, llm_api_key, updated_at
+    SELECT learner_name, daily_goal, accent, word_book, ai_mode, llm_base_url, llm_model, llm_api_key, updated_at
     FROM app_settings
     WHERE id = 1
   `).get();
@@ -328,6 +367,7 @@ router.get('/settings', (_req, res) => {
       learnerName: row?.learner_name || '六级备考同学',
       dailyGoal: Number(row?.daily_goal || 10),
       accent: row?.accent || 'us',
+      wordBook: row?.word_book === 'core' ? 'core' : 'full',
       aiMode: row?.ai_mode || 'builtin',
       llmBaseUrl: row?.llm_base_url || '',
       llmModel: row?.llm_model || '',
@@ -355,6 +395,19 @@ router.put('/settings', (req, res) => {
     return res.status(400).json({
       ok: false,
       error: { code: 'INVALID_ACCENT', message: '发音偏好仅支持美音（us）或英音（uk）' },
+    });
+  }
+
+  const nextWordBook =
+    body.wordBook !== undefined
+      ? String(body.wordBook).trim()
+      : current?.word_book === 'core'
+        ? 'core'
+        : 'full';
+  if (!['full', 'core'].includes(nextWordBook)) {
+    return res.status(400).json({
+      ok: false,
+      error: { code: 'INVALID_WORD_BOOK', message: '词书仅支持 full（完整六级大纲）或 core（高频精讲核心包）' },
     });
   }
 
@@ -429,6 +482,7 @@ router.put('/settings', (req, res) => {
     SET learner_name = @learner_name,
         daily_goal = @daily_goal,
         accent = @accent,
+        word_book = @word_book,
         ai_mode = @ai_mode,
         llm_base_url = @llm_base_url,
         llm_model = @llm_model,
@@ -439,6 +493,7 @@ router.put('/settings', (req, res) => {
     learner_name: nextLearnerName,
     daily_goal: nextDailyGoal,
     accent: nextAccent,
+    word_book: nextWordBook,
     ai_mode: nextAiMode,
     llm_base_url: nextBaseUrl,
     llm_model: nextModel,
@@ -452,6 +507,7 @@ router.put('/settings', (req, res) => {
       learnerName: nextLearnerName,
       dailyGoal: nextDailyGoal,
       accent: nextAccent,
+      wordBook: nextWordBook,
       aiMode: nextAiMode,
       llmBaseUrl: nextBaseUrl,
       llmModel: nextModel,

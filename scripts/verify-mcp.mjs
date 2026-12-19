@@ -95,8 +95,8 @@ try {
   assert.equal(resources.length, 2, 'Should expose 2 read-only resources');
   const catalogRes = await client.readResource({ uri: 'cijing://words/catalog' });
   const catalogJson = JSON.parse(catalogRes.contents[0].text);
-  assert.equal(catalogJson.length, 60, 'Catalog resource should contain all 60 CET-6 words');
-  console.log('[PASS 2] 已校验 5 个受控工具与 2 个只读资源（60 词索引读取成功）');
+  assert.ok(catalogJson.length >= 2900, `Catalog resource should contain full CET-6 syllabus (got ${catalogJson.length})`);
+  console.log(`[PASS 2] 已校验 5 个受控工具与 2 个只读资源（${catalogJson.length} 词完整六级大纲索引读取成功）`);
 
   // 3. 调用 get_due_words
   const dueRes = await client.callTool({

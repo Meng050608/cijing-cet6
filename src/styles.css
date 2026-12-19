@@ -3582,6 +3582,47 @@ input {
   transition: width 0.28s ease;
 }
 
+.hub-book-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hub-book-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-soft);
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.hub-book-pill strong {
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.hub-book-pill:hover {
+  border-color: rgba(45, 106, 79, 0.35);
+}
+
+.hub-book-pill--active {
+  background: rgba(45, 106, 79, 0.1);
+  border-color: var(--brand);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.hub-book-pill--active strong {
+  color: var(--brand);
+}
+
 .hub-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

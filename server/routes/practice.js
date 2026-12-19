@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { computeSm2Review, formatLocalDateTime } from '../sm2.js';
 import { PASSAGE_THEMES, generateMicroPassage } from '../passageEngine.js';
-import { getStatsSummary } from './health.js';
+import { getActiveWordBook, getStatsSummary } from './health.js';
 
 const router = Router();
 
@@ -154,7 +154,12 @@ router.get('/practice/candidates', (req, res) => {
   const hasTopic = Boolean(topic && topic !== '全部');
 
   const allWords = loadAllWordsWithProgress();
-  const scopedWords = hasTopic ? allWords.filter((w) => w.topic === topic) : allWords;
+  const activeBook = getActiveWordBook();
+  const bookWords =
+    activeBook === 'core'
+      ? allWords.filter((w) => Boolean(w.is_core) || Boolean(w.is_custom) || Boolean(w.pinned_at))
+      : allWords;
+  const scopedWords = hasTopic ? bookWords.filter((w) => w.topic === topic) : bookWords;
 
   const seedOffset = Date.now() % 997;
 
@@ -206,13 +211,26 @@ router.get('/practice/candidates', (req, res) => {
     options: buildChoiceOptions(row, allWords, seedOffset + idx),
   }));
 
-  const wordPool = allWords.map((w) => ({
+  // 精选前端串词选词池（优先已置顶、自选、已学、错词与 60 词高频精讲核心包，避免渲染 2,900+ 芯片卡顿）
+  const prioritizedPool = [...bookWords]
+    .sort((a, b) => {
+      const aPri =
+        a.pinned_at ? 0 : a.is_custom ? 1 : a.mistake_count > 0 || a.status === 'fuzzy' ? 2 : a.status !== 'new' ? 3 : a.is_core ? 4 : 5;
+      const bPri =
+        b.pinned_at ? 0 : b.is_custom ? 1 : b.mistake_count > 0 || b.status === 'fuzzy' ? 2 : b.status !== 'new' ? 3 : b.is_core ? 4 : 5;
+      if (aPri !== bPri) return aPri - bPri;
+      return a.id - b.id;
+    })
+    .slice(0, 90);
+
+  const wordPool = prioritizedPool.map((w) => ({
     id: w.id,
     word: w.word,
     pos: w.pos,
     meaningZh: w.meaning_zh,
     topic: w.topic,
     status: w.status,
+    isCore: Boolean(w.is_core),
     isCustom: Boolean(w.is_custom),
     isPinned: Boolean(w.pinned_at),
     familiarity: Number(w.familiarity || 0),
