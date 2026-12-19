@@ -389,7 +389,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const summary = getStatsSummary(store);
     return {
       service: 'cijing-cet6-browser',
-      version: '0.6.0',
+      version: '1.0.0',
       runtimeMode: isOfflineFile ? 'offline_file' : 'browser_demo',
       sqliteReady: false,
       storageLabel: isOfflineFile ? '离线单文件独立存储' : '在线体验版 · 浏览器独立存储',
@@ -525,7 +525,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         enabled: true,
         localOnly: true,
         serverName: 'cijing-cet6-mcp',
-        version: '0.6.0',
+        version: '1.0.0',
         entryFile: 'mcp/server.js',
         dbFile: '本地模式共享 data/cijing.db（当前为浏览器独立体验模式）',
         mcpSessionsCount: store.sessions.filter((s) => s.ai_source === 'mcp').length,

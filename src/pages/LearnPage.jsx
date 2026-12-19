@@ -1,18 +1,28 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchStudyQueue,
+  isBrowserStandaloneMode,
   restoreWordReview,
   submitWordReview,
   updateSettings,
 } from '../api.js';
-import SceneArt, { SCENE_COUNT } from '../components/SceneArt.jsx';
 import WordCatalogPanel from '../components/WordCatalogPanel.jsx';
-import { STATUS_META, formatShortTime, highlightWordParts, speakText } from '../utils/speech.js';
+import {
+  STATUS_META,
+  extractContextPhrase,
+  formatShortTime,
+  getWordSyllables,
+  hasNativeEnglishTTS,
+  highlightWordParts,
+  preloadWordAudio,
+  speakText,
+  stopSpeaking,
+} from '../utils/speech.js';
 
 const QUEUE_MODES = [
   { key: 'mixed', label: '混合推荐' },
-  { key: 'due', label: '仅到期复习' },
-  { key: 'new', label: '仅新词首学' },
+  { key: 'due', label: '仅到期' },
+  { key: 'new', label: '仅新词' },
   { key: 'ahead', label: '提前巩固' },
 ];
 
@@ -31,6 +41,16 @@ const RATING_LABEL = {
   forget: '忘记',
 };
 
+function SoundWaveIcon({ playing }) {
+  return (
+    <span className={`sound-wave ${playing ? 'sound-wave--active' : ''}`} aria-hidden="true">
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
 export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
   const [activeTab, setActiveTab] = useState('study');
   const [queueMode, setQueueMode] = useState('mixed');
@@ -40,7 +60,8 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
   const [accent, setAccent] = useState(summary?.accent || 'us');
   const [learnerName, setLearnerName] = useState(summary?.learnerName || '六级备考同学');
 
-  // 学习计划设置表单状态（覆盖空值校验、非法输入提示与防重复提交）
+  // 轻量折叠面板：筛选与计划默认收起，保证手机首屏一打开即背词
+  const [filterOpen, setFilterOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [draftName, setDraftName] = useState(summary?.learnerName || '六级备考同学');
   const [draftGoal, setDraftGoal] = useState(String(summary?.dailyGoal || 10));
@@ -52,10 +73,12 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
   const [queue, setQueue] = useState([]);
   const [queueMeta, setQueueMeta] = useState(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [blindMode, setBlindMode] = useState(true);
   const [revealed, setRevealed] = useState(false);
   const [awaitingContinue, setAwaitingContinue] = useState(false);
-  const [maskArt, setMaskArt] = useState(false);
+  const [speakingKey, setSpeakingKey] = useState('');
   const [speechNotice, setSpeechNotice] = useState('');
+  const [nativeTtsReady, setNativeTtsReady] = useState(() => hasNativeEnglishTTS());
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -64,6 +87,19 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
   const [lastFeedback, setLastFeedback] = useState(null);
   const [sessionLog, setSessionLog] = useState([]);
   const requeueCountRef = useRef({});
+  const touchStartRef = useRef(null);
+  const browserMode = isBrowserStandaloneMode();
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const syncVoices = () => setNativeTtsReady(hasNativeEnglishTTS());
+    syncVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     if (summary?.dailyGoal) {
@@ -114,16 +150,38 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
   }, []);
 
   const currentWord = queue[currentIndex] || null;
+  const nextWord = queue[currentIndex + 1] || null;
   const isSessionComplete = !loading && !error && queue.length > 0 && currentIndex >= queue.length;
+  const isRevealed = !blindMode || revealed;
 
-  function handleSpeak(text, rate = 0.92) {
-    const ok = speakText(text, accent, rate);
-    if (!ok) {
-      setSpeechNotice('当前浏览器环境暂不支持本地语音合成，请参照音标拼读');
-    } else if (speechNotice) {
+  // 预加载当前词与下一词的原生 MP3 音频，手机轻点零延迟播放
+  useEffect(() => {
+    if (currentWord?.word) preloadWordAudio(currentWord.word, accent);
+    if (nextWord?.word) preloadWordAudio(nextWord.word, accent);
+  }, [currentWord?.word, nextWord?.word, accent]);
+
+  const handleSpeak = useCallback(
+    (text, key = 'word', rate = 0.92) => {
+      if (!text) return;
       setSpeechNotice('');
-    }
-  }
+      const ok = speakText(text, accent, {
+        rate,
+        onStart: () => setSpeakingKey(key),
+        onEnd: () => setSpeakingKey((prev) => (prev === key ? '' : prev)),
+        onError: (msg) => {
+          setSpeakingKey('');
+          setSpeechNotice(msg || '音频播放失败，请稍后重试');
+        },
+      });
+      if (ok) {
+        setSpeakingKey(key);
+      } else {
+        setSpeakingKey('');
+        setSpeechNotice('当前浏览器暂不支持整句朗读，可点击单词听清晰原生发音');
+      }
+    },
+    [accent]
+  );
 
   async function handleToggleAccent() {
     const next = accent === 'us' ? 'uk' : 'us';
@@ -190,7 +248,9 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
       if (updated?.summary && onSummaryUpdate) {
         onSummaryUpdate(updated.summary);
       }
-      setPlanNotice(`已保存至本地 SQLite：${updated.learnerName} · 每日目标 ${updated.dailyGoal} 词`);
+      setPlanNotice(
+        `${browserMode ? '已保存至本机浏览器' : '已保存至本地 SQLite'}：${updated.learnerName} · 每日目标 ${updated.dailyGoal} 词`
+      );
       if (parsedGoal !== dailyGoal) {
         loadQueue({ mode: queueMode, topic: selectedTopic, limit: parsedGoal });
       }
@@ -212,6 +272,8 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
   }
 
   const advanceToNext = useCallback(() => {
+    stopSpeaking();
+    setSpeakingKey('');
     setCurrentIndex((prev) => prev + 1);
     setRevealed(false);
     setAwaitingContinue(false);
@@ -346,6 +408,44 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
     }
   }
 
+  // 触控左右横滑切词手势（回应移动端同学“横翻比下滑舒服”反馈）
+  function handleCardTouchStart(event) {
+    const touch = event.changedTouches?.[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+  }
+
+  function handleCardTouchEnd(event) {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || !currentWord || submitting || undoing) return;
+    const touch = event.changedTouches?.[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+
+    if (dx > 0) {
+      // 右滑：未展开则展开释义；已展开则记为「认识」切下一词
+      if (awaitingContinue) {
+        advanceToNext();
+      } else if (!isRevealed) {
+        setRevealed(true);
+      } else {
+        submitRating('know');
+      }
+    } else {
+      // 左滑：标记「忘记」回炉巩固
+      if (awaitingContinue) {
+        advanceToNext();
+      } else if (!isRevealed) {
+        submitRating('forget', { pauseToStudy: true });
+      } else {
+        submitRating('forget');
+      }
+    }
+  }
+
   useEffect(() => {
     if (activeTab !== 'study') return;
 
@@ -357,12 +457,12 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
       const key = event.key.toLowerCase();
       if (key === 'r') {
         event.preventDefault();
-        handleSpeak(currentWord.word);
+        handleSpeak(currentWord.word, 'word');
       } else if (event.code === 'Space') {
         event.preventDefault();
         if (awaitingContinue) {
           advanceToNext();
-        } else if (!revealed) {
+        } else if (!isRevealed) {
           setRevealed(true);
         }
       } else if (event.key === 'Enter' && awaitingContinue) {
@@ -370,15 +470,15 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
         advanceToNext();
       } else if (key === '1') {
         event.preventDefault();
-        if (!revealed) {
+        if (!isRevealed) {
           submitRating('forget', { pauseToStudy: true });
         } else if (!awaitingContinue) {
           submitRating('forget');
         }
-      } else if (key === '2' && revealed && !awaitingContinue) {
+      } else if (key === '2' && isRevealed && !awaitingContinue) {
         event.preventDefault();
         submitRating('fuzzy');
-      } else if (key === '3' && revealed && !awaitingContinue) {
+      } else if (key === '3' && isRevealed && !awaitingContinue) {
         event.preventDefault();
         submitRating('know');
       }
@@ -386,16 +486,15 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeTab,
     loading,
     error,
     currentWord,
     isSessionComplete,
-    revealed,
+    isRevealed,
     awaitingContinue,
-    accent,
+    handleSpeak,
     advanceToNext,
     submitRating,
   ]);
@@ -406,62 +505,42 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
   const dueTotal = summary?.dueCount ?? queueMeta?.totalDue ?? 0;
   const goalPercent = Math.min(100, Math.round((reviewedToday / Math.max(1, dailyGoal)) * 100));
 
-  const roundCounts = sessionLog.reduce(
-    (acc, item) => {
-      acc[item.rating] += 1;
-      return acc;
-    },
-    { know: 0, fuzzy: 0, forget: 0 }
+  const roundCounts = useMemo(
+    () =>
+      sessionLog.reduce(
+        (acc, item) => {
+          acc[item.rating] += 1;
+          return acc;
+        },
+        { know: 0, fuzzy: 0, forget: 0 }
+      ),
+    [sessionLog]
   );
 
-  const uniqueRoundWords = Array.from(
-    sessionLog.reduce((map, item) => map.set(item.wordId, item), new Map()).values()
+  const uniqueRoundWords = useMemo(
+    () =>
+      Array.from(
+        sessionLog.reduce((map, item) => map.set(item.wordId, item), new Map()).values()
+      ),
+    [sessionLog]
   );
 
   const progressPercent = queue.length
     ? Math.min(100, Math.round((Math.min(currentIndex, queue.length) / queue.length) * 100))
     : 0;
 
+  const activeModeLabel = QUEUE_MODES.find((m) => m.key === queueMode)?.label || '混合推荐';
+  const hasCustomFilter = queueMode !== 'mixed' || selectedTopic !== '全部';
+
+  const contextPhrase = useMemo(() => {
+    if (!currentWord) return '';
+    return extractContextPhrase(currentWord.exampleEn, currentWord.word);
+  }, [currentWord]);
+
   return (
-    <section className="page-section">
-      {/* 顶部专注仪表带 */}
-      <div className="hero-banner hero-banner--study">
-        <div className="hero-banner__copy">
-          <div className="hero-badges">
-            <span className="pill pill--sage">你好，{learnerName}</span>
-            <span className="pill pill--amber">{totalWords} 词六级核心库 · {SCENE_COUNT} 套原创 SVG</span>
-          </div>
-          <h1 className="hero-title">今日背词队列与 SM-2 记忆曲线</h1>
-          <p className="hero-desc">
-            先看词与原创矢量情景线索主动回忆，再核对词根与六级语境例句。每次“认识 / 模糊 / 忘记”均按 SM-2 算法实时写入本地 SQLite，并支持一键撤销误触重评。
-          </p>
-        </div>
-
-        <div className="metric-strip">
-          <div className="metric-box metric-box--goal">
-            <span className="metric-box__label">今日目标打卡</span>
-            <strong className="metric-box__value">
-              {reviewedToday} / {dailyGoal} 词
-            </strong>
-            <div className="mini-bar" aria-hidden="true">
-              <span className="mini-bar__fill" style={{ width: `${goalPercent}%` }} />
-            </div>
-          </div>
-          <div className="metric-box">
-            <span className="metric-box__label">待复习到期</span>
-            <strong className="metric-box__value metric-box__value--amber">{dueTotal} 词</strong>
-          </div>
-          <div className="metric-box">
-            <span className="metric-box__label">已掌握词数</span>
-            <strong className="metric-box__value">
-              {masteredCount} / {totalWords}
-            </strong>
-          </div>
-        </div>
-      </div>
-
-      {/* 子视图切换栏与学习计划设置开关 */}
-      <div className="subtab-bar">
+    <section className="page-section page-section--study">
+      {/* 极简专注顶条：手机端一屏无冗余横幅，直接直达词卡 */}
+      <div className="study-topbar">
         <div className="segmented-control" role="tablist" aria-label="背词模式切换">
           <button
             type="button"
@@ -470,7 +549,7 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
             className={`segmented-btn ${activeTab === 'study' ? 'segmented-btn--active' : ''}`}
             onClick={() => setActiveTab('study')}
           >
-            今日背词队列
+            今日背词
             {queue.length > 0 && !isSessionComplete ? (
               <span className="segmented-count">{Math.max(0, queue.length - currentIndex)}</span>
             ) : null}
@@ -482,13 +561,74 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
             className={`segmented-btn ${activeTab === 'catalog' ? 'segmented-btn--active' : ''}`}
             onClick={() => setActiveTab('catalog')}
           >
-            60 词库总览与进度
+            60 词库
           </button>
         </div>
 
-        <div className="goal-picker" aria-label="每组背词数量与计划设置">
-          {activeTab === 'study' ? (
-            <>
+        <div className="study-topbar__meta">
+          <div className="study-kpi-inline" aria-label="今日学习概览">
+            <span className="kpi-chip">
+              今日 <strong>{reviewedToday}/{dailyGoal}</strong>
+              <i className="kpi-chip__bar">
+                <em style={{ width: `${goalPercent}%` }} />
+              </i>
+            </span>
+            <span className="kpi-chip kpi-chip--desktop">
+              到期 <strong>{dueTotal}</strong>
+            </span>
+            <span className="kpi-chip kpi-chip--desktop">
+              已掌握 <strong>{masteredCount}/{totalWords}</strong>
+            </span>
+          </div>
+
+          <div className="study-topbar__actions">
+            {activeTab === 'study' ? (
+              <button
+                type="button"
+                className={`btn btn--sm ${filterOpen || hasCustomFilter ? 'btn--subtle' : 'btn--ghost'}`}
+                onClick={() => {
+                  setFilterOpen((prev) => !prev);
+                  if (planOpen) setPlanOpen(false);
+                }}
+              >
+                筛选{hasCustomFilter ? ' · 已选' : ''}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={`btn btn--sm ${planOpen ? 'btn--primary' : 'btn--ghost'}`}
+              onClick={() => {
+                setPlanOpen((prev) => !prev);
+                if (filterOpen) setFilterOpen(false);
+                setPlanError('');
+                setPlanNotice('');
+              }}
+            >
+              {planOpen ? '收起' : '调整计划'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 折叠式队列筛选抽屉（默认收起，不挤占首屏） */}
+      {activeTab === 'study' && filterOpen ? (
+        <div className="toolbar-card toolbar-card--drawer">
+          <div className="queue-controls">
+            <div className="topic-row" role="tablist" aria-label="队列策略">
+              {QUEUE_MODES.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  className={`chip chip--soft ${queueMode === m.key ? 'chip--active-amber' : ''}`}
+                  onClick={() => handleModeChange(m.key)}
+                >
+                  {m.label}
+                  {m.key === 'due' && queueMeta ? ` (${queueMeta.totalDue})` : ''}
+                  {m.key === 'new' && queueMeta ? ` (${queueMeta.totalNew})` : ''}
+                </button>
+              ))}
+            </div>
+            <div className="goal-picker" aria-label="每组背词数量">
               <span className="muted-text">每组：</span>
               {GOAL_OPTIONS.map((num) => (
                 <button
@@ -500,21 +640,23 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                   {num} 词
                 </button>
               ))}
-            </>
-          ) : null}
-          <button
-            type="button"
-            className={`btn btn--sm ${planOpen ? 'btn--primary' : 'btn--ghost'}`}
-            onClick={() => {
-              setPlanOpen((prev) => !prev);
-              setPlanError('');
-              setPlanNotice('');
-            }}
-          >
-            {planOpen ? '收起设置' : '调整计划'}
-          </button>
+            </div>
+          </div>
+
+          <div className="topic-row" role="tablist" aria-label="按六级话题筛选队列">
+            {topics.map((topic) => (
+              <button
+                key={topic}
+                type="button"
+                className={`chip ${selectedTopic === topic ? 'chip--active' : ''}`}
+                onClick={() => handleTopicChange(topic)}
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {/* 本地学习计划表单（前后端双重输入校验 + 防重复提交 + 落库回读） */}
       {planOpen ? (
@@ -523,7 +665,9 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
             <div>
               <h2>本地学习计划设置</h2>
               <p className="muted-text">
-                保存在本地 SQLite 单例配置表（无需注册账号，100% 符合赛道三隐私与合规要求）
+                {browserMode
+                  ? '保存在本机浏览器本地存储，无需注册账号，各人进度互不干扰'
+                  : '保存在本地 SQLite 单例配置表，无需注册账号'}
               </p>
             </div>
           </div>
@@ -590,7 +734,7 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
 
           <div className="plan-form-actions">
             <button type="submit" className="btn btn--primary" disabled={savingPlan}>
-              {savingPlan ? '正在写入 SQLite...' : '保存学习计划'}
+              {savingPlan ? '正在保存...' : '保存学习计划'}
             </button>
             <button
               type="button"
@@ -622,62 +766,21 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
           onToggleAccent={handleToggleAccent}
           onReviewSuccess={onSummaryUpdate}
           onSpeechUnsupported={() =>
-            setSpeechNotice('当前浏览器环境暂不支持本地语音合成，请参照音标拼读')
+            setSpeechNotice('当前浏览器暂不支持整句朗读，可点击单词听清晰原生发音')
           }
         />
       ) : (
         <div className="study-stack">
-          {/* 队列筛选工具条 */}
-          <div className="toolbar-card toolbar-card--compact">
-            <div className="queue-controls">
-              <div className="topic-row" role="tablist" aria-label="队列策略">
-                {QUEUE_MODES.map((m) => (
-                  <button
-                    key={m.key}
-                    type="button"
-                    className={`chip chip--soft ${queueMode === m.key ? 'chip--active-amber' : ''}`}
-                    onClick={() => handleModeChange(m.key)}
-                  >
-                    {m.label}
-                    {m.key === 'due' && queueMeta ? ` (${queueMeta.totalDue})` : ''}
-                    {m.key === 'new' && queueMeta ? ` (${queueMeta.totalNew})` : ''}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={() => loadQueue({ mode: queueMode, topic: selectedTopic, limit: dailyGoal })}
-              >
-                刷新队列
-              </button>
-            </div>
-
-            <div className="topic-row" role="tablist" aria-label="按六级话题筛选队列">
-              {topics.map((topic) => (
-                <button
-                  key={topic}
-                  type="button"
-                  className={`chip ${selectedTopic === topic ? 'chip--active' : ''}`}
-                  onClick={() => handleTopicChange(topic)}
-                >
-                  {topic}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 最近一次 SM-2 落库反馈条（支持一键撤销误触重评） */}
+          {/* 单行精简 SM-2 落库反馈条（支持一键撤销误触重评） */}
           {lastFeedback ? (
-            <div className={`feedback-banner feedback-banner--${lastFeedback.rating}`} role="status">
+            <div className={`feedback-banner feedback-banner--compact feedback-banner--${lastFeedback.rating}`} role="status">
               <div className="feedback-banner__main">
                 <span className="feedback-banner__dot" />
                 <span>
-                  已写入 SQLite · <strong>{lastFeedback.word}</strong>（{RATING_LABEL[lastFeedback.rating]}）·
-                  熟练度 {lastFeedback.sm2.previousFamiliarity}% → {lastFeedback.sm2.nextFamiliarity}% · EF{' '}
-                  {lastFeedback.sm2.previousEaseFactor.toFixed(2)} → {lastFeedback.sm2.nextEaseFactor.toFixed(2)} ·
-                  下次复习：<strong>{lastFeedback.sm2.nextReviewLabel}</strong>
-                  {lastFeedback.requeued ? ' · 已加入本轮末尾回炉巩固' : ''}
+                  <strong>{lastFeedback.word}</strong>（{RATING_LABEL[lastFeedback.rating]}）·{' '}
+                  {lastFeedback.sm2.previousFamiliarity}% → {lastFeedback.sm2.nextFamiliarity}% · 下次{' '}
+                  <strong>{lastFeedback.sm2.nextReviewLabel}</strong>
+                  {lastFeedback.requeued ? ' · 已安排回炉' : ''}
                 </span>
               </div>
               {lastFeedback.previousSnapshot ? (
@@ -687,13 +790,13 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                   disabled={undoing || submitting}
                   onClick={handleUndoLastReview}
                 >
-                  {undoing ? '回滚中...' : '撤销重评'}
+                  {undoing ? '回滚中...' : '撤销'}
                 </button>
               ) : null}
             </div>
           ) : null}
 
-          {/* 三态与专注学习主区 */}
+          {/* 三态与专注一屏学习主卡 */}
           {loading ? (
             <div className="state-card">
               <div className="spinner" />
@@ -746,12 +849,12 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
             <div className="complete-card">
               <span className="pill pill--sage">本轮背词闭环已完成</span>
               <h2 className="complete-card__title">
-                太棒了！本轮完成了 {sessionLog.length} 次 SM-2 记忆落库
+                本轮已完成 {sessionLog.length} 次 SM-2 记忆打卡
               </h2>
               <p className="hero-desc">
-                今日累计已打卡 <strong>{reviewedToday} / {dailyGoal}</strong> 词
+                今日累计已背 <strong>{reviewedToday} / {dailyGoal}</strong> 词
                 {reviewedToday >= dailyGoal
-                  ? '，已达成今日目标！'
+                  ? '，已达成今日目标！建议趁热打铁做一轮脱图填空检验。'
                   : `，再背 ${Math.max(0, dailyGoal - reviewedToday)} 词即可达成今日目标。`}
               </p>
 
@@ -768,6 +871,31 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                   <span>忘记 / 回炉</span>
                   <strong>{roundCounts.forget}</strong>
                 </div>
+              </div>
+
+              <div className="complete-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() =>
+                    onNavigate &&
+                    onNavigate('practice', {
+                      seedWordIds: uniqueRoundWords.slice(0, 8).map((w) => w.wordId),
+                    })
+                  }
+                >
+                  去脱图填空 / AI 串词 →
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--subtle"
+                  onClick={() => loadQueue({ mode: 'mixed', topic: selectedTopic, limit: dailyGoal })}
+                >
+                  再来一组背词
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={() => setActiveTab('catalog')}>
+                  查看 60 词库
+                </button>
               </div>
 
               <div className="round-summary-list">
@@ -793,54 +921,33 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                   })}
                 </div>
               </div>
-
-              <div className="complete-actions">
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  onClick={() => loadQueue({ mode: 'mixed', topic: selectedTopic, limit: dailyGoal })}
-                >
-                  再来一组今日背词
-                </button>
-                <button type="button" className="btn btn--subtle" onClick={() => handleModeChange('ahead')}>
-                  巩固低熟练度词
-                </button>
-                <button type="button" className="btn btn--ghost" onClick={() => setActiveTab('catalog')}>
-                  查看 60 词库进度
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--subtle"
-                  onClick={() =>
-                    onNavigate &&
-                    onNavigate('practice', {
-                      seedWordIds: uniqueRoundWords.slice(0, 8).map((w) => w.wordId),
-                    })
-                  }
-                >
-                  去脱图实战 / AI 串词 →
-                </button>
-              </div>
             </div>
           ) : currentWord ? (
-            <article className="study-card">
-              {/* 队列进度顶条 */}
+            <article
+              key={currentWord._slotKey}
+              className="study-card study-card--focus card-slide-in"
+              onTouchStart={handleCardTouchStart}
+              onTouchEnd={handleCardTouchEnd}
+            >
+              {/* 顶部极简进度与模式开关 */}
               <div className="study-progress-head">
                 <div className="study-progress-head__left">
                   <strong className="study-counter">
-                    第 {currentIndex + 1} / {queue.length} 词
+                    {currentIndex + 1} / {queue.length}
                   </strong>
-                  <span className="muted-text">
-                    本轮：认识 {roundCounts.know} · 模糊 {roundCounts.fuzzy} · 忘记 {roundCounts.forget}
+                  <span className={(REASON_BADGE[currentWord.queueReason] || REASON_BADGE.new).className}>
+                    {(REASON_BADGE[currentWord.queueReason] || REASON_BADGE.new).label}
                   </span>
+                  <span className="pill pill--neutral study-topic-pill">{currentWord.topic}</span>
                 </div>
+
                 <button
                   type="button"
-                  className={`btn btn--sm ${maskArt ? 'btn--primary' : 'btn--ghost'}`}
-                  onClick={() => setMaskArt((prev) => !prev)}
-                  title="隐藏配图检验是否只认图不认词"
+                  className={`btn btn--sm ${blindMode ? 'btn--subtle' : 'btn--ghost'}`}
+                  onClick={() => setBlindMode((prev) => !prev)}
+                  title="遮义盲测：先看词与语境线索回想释义，彻底摆脱看图识词"
                 >
-                  {maskArt ? '已开启遮图自测' : '遮图自测'}
+                  {blindMode ? '遮义盲测：开' : '直显释义'}
                 </button>
               </div>
 
@@ -848,70 +955,87 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                 <span className="study-progress-bar__fill" style={{ width: `${progressPercent}%` }} />
               </div>
 
-              {/* 单词元信息与熟练度 */}
-              <div className="study-card__meta">
-                <div className="detail-card__badges">
-                  <span className={(REASON_BADGE[currentWord.queueReason] || REASON_BADGE.new).className}>
-                    {(REASON_BADGE[currentWord.queueReason] || REASON_BADGE.new).label}
-                  </span>
-                  <span className="pill pill--sage">{currentWord.cefrTag}</span>
-                  <span className="pill pill--amber">{currentWord.topic}</span>
-                </div>
-                <div className="study-card__fam">
-                  <span
-                    className={`status-tag status-tag--${
-                      (STATUS_META[currentWord.progress?.status] || STATUS_META.new).tone
-                    }`}
-                  >
-                    {(STATUS_META[currentWord.progress?.status] || STATUS_META.new).label}
-                  </span>
-                  <span className="muted-text">
-                    熟练度 {currentWord.progress?.familiarity ?? 0}% · 复习 {currentWord.progress?.reviewCount ?? 0} 次
-                  </span>
-                </div>
-              </div>
+              {/* 单词主体 + 音节拆解 + 清晰原生英语音频 */}
+              <div className="study-headword-block study-headword-block--compact">
+                <button
+                  type="button"
+                  className="study-headword-btn"
+                  onClick={() => handleSpeak(currentWord.word, 'word')}
+                  title="点击朗读标准原生发音"
+                >
+                  <span className="study-headword">{currentWord.word}</span>
+                </button>
 
-              {/* 大号单词与发音控制 */}
-              <div className="study-headword-block">
-                <h2 className="study-headword">{currentWord.word}</h2>
-                <div className="phonetic-row phonetic-row--center">
+                <div className="syllable-row">
+                  <span className="syllable-pill" title="音节拆分">
+                    {getWordSyllables(currentWord.word)}
+                  </span>
                   <span className="phonetic">
                     {accent === 'us' ? `美 ${currentWord.phoneticUs}` : `英 ${currentWord.phoneticUk}`}
                   </span>
+                </div>
+
+                <div className="audio-control-row">
                   <button
                     type="button"
-                    className="btn btn--subtle btn--sm"
-                    onClick={() => handleSpeak(currentWord.word)}
+                    className={`btn btn--sm speak-btn ${
+                      speakingKey === 'word' ? 'speak-btn--playing' : 'btn--subtle'
+                    }`}
+                    onClick={() => handleSpeak(currentWord.word, 'word')}
                   >
-                    朗读发音 (R)
+                    <SoundWaveIcon playing={speakingKey === 'word'} />
+                    <span>
+                      {speakingKey === 'word'
+                        ? '正在发音...'
+                        : accent === 'us'
+                          ? '清晰美音'
+                          : '清晰英音'}
+                    </span>
                   </button>
                   <button type="button" className="btn btn--ghost btn--sm" onClick={handleToggleAccent}>
-                    切至{accent === 'us' ? '英音' : '美音'}
+                    切{accent === 'us' ? '英音' : '美音'}
                   </button>
+                  <span className="study-fam-mini">
+                    熟练 {currentWord.progress?.familiarity ?? 0}%
+                  </span>
                 </div>
               </div>
 
-              {/* 原创 SVG 情景助记插画 */}
-              <SceneArt
-                sceneKey={currentWord.sceneKey}
-                caption={revealed ? currentWord.sceneCaption : '先看单词与画面线索主动回想中文含义'}
-                masked={maskArt}
-                onToggleMask={() => setMaskArt(false)}
-              />
+              {/* 纯语境线索卡（替代原抽象配图：更清晰、零理解负担、省出一屏高度） */}
+              {!isRevealed ? (
+                <div className="context-cue-stage">
+                  <button
+                    type="button"
+                    className="context-cue-card"
+                    onClick={() => setRevealed(true)}
+                  >
+                    <div className="context-cue-card__head">
+                      <span className="pill pill--sage">六级语境线索</span>
+                      <span className="muted-text">{currentWord.cefrTag} · 轻点揭晓释义</span>
+                    </div>
+                    <p className="context-cue-card__phrase">
+                      {highlightWordParts(contextPhrase, currentWord.word).map((part) =>
+                        part.match ? (
+                          <mark key={part.key} className="word-highlight">
+                            {part.text}
+                          </mark>
+                        ) : (
+                          <React.Fragment key={part.key}>{part.text}</React.Fragment>
+                        )
+                      )}
+                    </p>
+                    <span className="context-cue-card__hint">
+                      先结合短语默想中文释义，再点下方核对
+                    </span>
+                  </button>
 
-              {/* 两阶段主动回忆区域 */}
-              {!revealed ? (
-                <div className="recall-prompt">
-                  <p className="recall-prompt__text">
-                    先在心里默想 <strong>{currentWord.word}</strong> 的中文释义与六级常用语境，再点击下方核对答案。
-                  </p>
-                  <div className="recall-prompt__actions">
+                  <div className="recall-prompt__actions recall-prompt__actions--compact">
                     <button
                       type="button"
                       className="btn btn--primary btn--lg"
                       onClick={() => setRevealed(true)}
                     >
-                      显示释义与词根解析（Space）
+                      查看释义与词根
                     </button>
                     <button
                       type="button"
@@ -919,38 +1043,37 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                       disabled={submitting}
                       onClick={() => submitRating('forget', { pauseToStudy: true })}
                     >
-                      完全没印象 · 直接记为忘记（1）
+                      不认识 · 记为忘记
                     </button>
                   </div>
+
+                  <p className="swipe-tip">
+                    右滑查看释义 · 左滑直接回炉 · {activeModeLabel}
+                    {selectedTopic !== '全部' ? ` · ${selectedTopic}` : ''}
+                  </p>
                 </div>
               ) : (
-                <div className="study-reveal">
+                <div className="study-reveal study-reveal--compact">
                   <div className="meaning-box meaning-box--study">
                     <span className="pos-badge">{currentWord.pos}</span>
                     <span>{currentWord.meaningZh}</span>
                   </div>
 
-                  <div className="info-blocks info-blocks--two">
-                    <div className="info-block">
-                      <h3>词根拆解</h3>
-                      <p>{currentWord.rootBreakdown}</p>
-                    </div>
-                    <div className="info-block">
-                      <h3>情景助记</h3>
-                      <p>{currentWord.mnemonic}</p>
-                    </div>
-                  </div>
-
-                  <div className="info-block">
+                  {/* 紧凑一屏解析：词根 + 语境例句 */}
+                  <div className="info-block info-block--tight">
                     <div className="info-block__head">
                       <h3>六级语境例句</h3>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        onClick={() => handleSpeak(currentWord.exampleEn, 0.96)}
-                      >
-                        朗读例句
-                      </button>
+                      {nativeTtsReady ? (
+                        <button
+                          type="button"
+                          className={`btn btn--ghost btn--sm ${
+                            speakingKey === 'example' ? 'speak-btn--playing' : ''
+                          }`}
+                          onClick={() => handleSpeak(currentWord.exampleEn, 'example', 0.94)}
+                        >
+                          {speakingKey === 'example' ? '朗读中...' : '读例句'}
+                        </button>
+                      ) : null}
                     </div>
                     <p className="example-en">
                       {highlightWordParts(currentWord.exampleEn, currentWord.word).map((part) =>
@@ -966,9 +1089,22 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                     <p className="example-zh">{currentWord.exampleZh}</p>
                   </div>
 
+                  <div className="info-blocks info-blocks--two info-blocks--tight">
+                    <div className="info-block info-block--tight">
+                      <h3>词根拆解</h3>
+                      <p>{currentWord.rootBreakdown}</p>
+                    </div>
+                    <div className="info-block info-block--tight">
+                      <h3>语境记忆点</h3>
+                      <p>{currentWord.mnemonic}</p>
+                    </div>
+                  </div>
+
                   {currentWord.confusable?.length ? (
-                    <div className="info-block">
-                      <h3>六级易混词辨析速览</h3>
+                    <details className="compact-details">
+                      <summary>
+                        展开 {currentWord.confusable.length} 个六级易混词辨析
+                      </summary>
                       <div className="confusable-list">
                         {currentWord.confusable.map((item) => (
                           <div key={item.word} className="confusable-item">
@@ -980,16 +1116,14 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                           </div>
                         ))}
                       </div>
-                    </div>
+                    </details>
                   ) : null}
 
                   {awaitingContinue ? (
-                    <div className="continue-box">
-                      <p>
-                        已记录为「忘记」并安排到本轮末尾回炉复习，看完词根与例句后进入下一词：
-                      </p>
+                    <div className="continue-box continue-box--compact">
+                      <p>已记为「忘记」并加入本轮末尾回炉：</p>
                       <button type="button" className="btn btn--primary btn--lg" onClick={advanceToNext}>
-                        记住解析，进入下一词（Space / Enter）
+                        记住了，下一词 →
                       </button>
                     </div>
                   ) : (
@@ -1005,7 +1139,7 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                             忘记 <kbd>1</kbd>
                           </span>
                           <span className="rate-btn__sub">
-                            {submitting ? '写入中...' : currentWord.reviewPreview?.forget || '10 分钟后回炉'}
+                            {submitting ? '保存中...' : currentWord.reviewPreview?.forget || '10 分钟后'}
                           </span>
                         </button>
 
@@ -1019,7 +1153,7 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                             模糊 <kbd>2</kbd>
                           </span>
                           <span className="rate-btn__sub">
-                            {submitting ? '写入中...' : currentWord.reviewPreview?.fuzzy || '12 小时后巩固'}
+                            {submitting ? '保存中...' : currentWord.reviewPreview?.fuzzy || '12 小时后'}
                           </span>
                         </button>
 
@@ -1033,14 +1167,11 @@ export default function LearnPage({ summary, onSummaryUpdate, onNavigate }) {
                             认识 <kbd>3</kbd>
                           </span>
                           <span className="rate-btn__sub">
-                            {submitting ? '写入中...' : currentWord.reviewPreview?.know || '1 天后复习'}
+                            {submitting ? '保存中...' : currentWord.reviewPreview?.know || '1 天后'}
                           </span>
                         </button>
                       </div>
-                      <p className="shortcut-hint">
-                        快捷键：<kbd>Space</kbd> 展开释义 · <kbd>1</kbd> 忘记 · <kbd>2</kbd> 模糊 ·{' '}
-                        <kbd>3</kbd> 认识 · <kbd>R</kbd> 朗读发音
-                      </p>
+                      <p className="swipe-tip">右滑认识 · 左滑忘记 · 键盘 1/2/3 与 R 朗读</p>
                     </div>
                   )}
                 </div>

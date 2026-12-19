@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { fetchWords, submitWordReview } from '../api.js';
-import SceneArt from './SceneArt.jsx';
-import { STATUS_META, formatShortTime, highlightWordParts, speakText } from '../utils/speech.js';
+import { fetchWords, isBrowserStandaloneMode, submitWordReview } from '../api.js';
+import {
+  STATUS_META,
+  formatShortTime,
+  getWordSyllables,
+  hasNativeEnglishTTS,
+  highlightWordParts,
+  speakText,
+} from '../utils/speech.js';
 
 const STATUS_FILTERS = [
   { key: 'all', label: '全部状态' },
@@ -28,6 +34,9 @@ export default function WordCatalogPanel({
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [speakingWord, setSpeakingWord] = useState(false);
+  const nativeTtsReady = hasNativeEnglishTTS();
+  const browserMode = isBrowserStandaloneMode();
 
   async function loadWords(nextSearch = search, nextTopic = selectedTopic, nextStatus = statusFilter) {
     setLoading(true);
@@ -63,7 +72,7 @@ export default function WordCatalogPanel({
       setWords((prev) => prev.map((w) => (w.id === result.word.id ? result.word : w)));
       const ratingLabel = rating === 'know' ? '认识' : rating === 'fuzzy' ? '模糊' : '忘记';
       setFeedback(
-        `已写入 SQLite · ${result.word.word}（${ratingLabel}）· 熟练度 ${result.sm2.previousFamiliarity}% → ${result.sm2.nextFamiliarity}% · 下次复习：${result.sm2.nextReviewLabel}`
+        `${browserMode ? '已保存' : '已写入 SQLite'} · ${result.word.word}（${ratingLabel}）· 熟练度 ${result.sm2.previousFamiliarity}% → ${result.sm2.nextFamiliarity}% · 下次复习：${result.sm2.nextReviewLabel}`
       );
       if (onReviewSuccess) {
         onReviewSuccess(result.summary);
@@ -93,7 +102,7 @@ export default function WordCatalogPanel({
             onChange={(e) => setSearch(e.target.value)}
           />
           <button type="submit" className="btn btn--primary">
-            检索 SQLite
+            搜索词库
           </button>
           {search ? (
             <button
@@ -242,28 +251,34 @@ export default function WordCatalogPanel({
                   </div>
                   <h2 className="headword">{activeWord.word}</h2>
                   <div className="phonetic-row">
+                    <span className="syllable-pill">{getWordSyllables(activeWord.word)}</span>
                     <span className="phonetic">
                       {accent === 'us' ? `美 ${activeWord.phoneticUs}` : `英 ${activeWord.phoneticUk}`}
                     </span>
                     <button
                       type="button"
-                      className="btn btn--subtle"
+                      className={`btn btn--sm speak-btn ${speakingWord ? 'speak-btn--playing' : 'btn--subtle'}`}
                       onClick={() => {
-                        if (!speakText(activeWord.word, accent) && onSpeechUnsupported) {
-                          onSpeechUnsupported();
-                        }
+                        const ok = speakText(activeWord.word, accent, {
+                          onStart: () => setSpeakingWord(true),
+                          onEnd: () => setSpeakingWord(false),
+                          onError: () => {
+                            setSpeakingWord(false);
+                            if (onSpeechUnsupported) onSpeechUnsupported();
+                          },
+                        });
+                        if (ok) setSpeakingWord(true);
+                        else if (onSpeechUnsupported) onSpeechUnsupported();
                       }}
                     >
-                      朗读发音
+                      {speakingWord ? '正在发音...' : accent === 'us' ? '清晰美音' : '清晰英音'}
                     </button>
                     <button type="button" className="btn btn--ghost btn--sm" onClick={onToggleAccent}>
-                      切至{accent === 'us' ? '英音' : '美音'}
+                      切{accent === 'us' ? '英音' : '美音'}
                     </button>
                   </div>
                 </div>
               </div>
-
-              <SceneArt sceneKey={activeWord.sceneKey} caption={activeWord.sceneCaption} />
 
               <div className="meaning-box">
                 <span className="pos-badge">{activeWord.pos}</span>
@@ -307,17 +322,19 @@ export default function WordCatalogPanel({
               <div className="info-block">
                 <div className="info-block__head">
                   <h3>六级语境例句</h3>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    onClick={() => {
-                      if (!speakText(activeWord.exampleEn, accent, 0.96) && onSpeechUnsupported) {
-                        onSpeechUnsupported();
-                      }
-                    }}
-                  >
-                    朗读例句
-                  </button>
+                  {nativeTtsReady ? (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => {
+                        if (!speakText(activeWord.exampleEn, accent, 0.94) && onSpeechUnsupported) {
+                          onSpeechUnsupported();
+                        }
+                      }}
+                    >
+                      读例句
+                    </button>
+                  ) : null}
                 </div>
                 <p className="example-en">
                   {highlightWordParts(activeWord.exampleEn, activeWord.word).map((part) =>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchDashboardStats,
   fetchSettings,
@@ -34,6 +34,10 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
   const [saveSuccess, setSaveSuccess] = useState('');
   const [mcpCopied, setMcpCopied] = useState(false);
   const browserMode = isBrowserStandaloneMode();
+  const onSummaryUpdateRef = useRef(onSummaryUpdate);
+  useEffect(() => {
+    onSummaryUpdateRef.current = onSummaryUpdate;
+  }, [onSummaryUpdate]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -44,8 +48,8 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
         fetchSettings(),
       ]);
       setDashboard(dashData);
-      if (dashData?.summary && onSummaryUpdate) {
-        onSummaryUpdate(dashData.summary);
+      if (dashData?.summary && onSummaryUpdateRef.current) {
+        onSummaryUpdateRef.current(dashData.summary);
       }
       if (settingsData) {
         setLearnerName(settingsData.learnerName || '六级备考同学');
@@ -61,7 +65,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
     } finally {
       setLoading(false);
     }
-  }, [onSummaryUpdate]);
+  }, []);
 
   useEffect(() => {
     loadAll();

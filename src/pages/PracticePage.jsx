@@ -10,6 +10,7 @@ import {
 import {
   STATUS_META,
   formatShortTime,
+  hasNativeEnglishTTS,
   speakText,
   stopSpeaking,
   tokenizePassageWithWords,
@@ -85,6 +86,7 @@ export default function PracticePage({
   const [bilingualView, setBilingualView] = useState(true);
   const [activeInspectWordId, setActiveInspectWordId] = useState(null);
   const [readingAloud, setReadingAloud] = useState(false);
+  const nativeTtsReady = hasNativeEnglishTTS();
 
   // 可选标准大模型兼容接口配置抽屉
   const [llmConfigOpen, setLlmConfigOpen] = useState(false);
@@ -838,11 +840,20 @@ export default function PracticePage({
                           </span>
                           <button
                             type="button"
-                            className="btn btn--sm btn--ghost"
-                            onClick={() => speakText(item.filledSentence, accent)}
+                            className="btn btn--sm btn--subtle"
+                            onClick={() => speakText(item.word, accent)}
                           >
-                            朗读整句
+                            听单词
                           </button>
+                          {nativeTtsReady ? (
+                            <button
+                              type="button"
+                              className="btn btn--sm btn--ghost"
+                              onClick={() => speakText(item.filledSentence, accent)}
+                            >
+                              读整句
+                            </button>
+                          ) : null}
                         </div>
 
                         <div className="quiz-result-card__sm2">
@@ -1312,13 +1323,15 @@ export default function PracticePage({
                     >
                       {bilingualView ? '切换纯英文沉浸' : '显示中英分段对照'}
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--ghost"
-                      onClick={handleReadPassageAloud}
-                    >
-                      {readingAloud ? '停止朗读' : '朗读全文'}
-                    </button>
+                    {nativeTtsReady ? (
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--ghost"
+                        onClick={handleReadPassageAloud}
+                      >
+                        {readingAloud ? '停止朗读' : '朗读全文'}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 

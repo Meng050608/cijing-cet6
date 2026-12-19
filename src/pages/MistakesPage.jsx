@@ -1,10 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchMistakeCoach,
   fetchMistakes,
   submitMistakeRetry,
 } from '../api.js';
-import { STATUS_META, formatShortTime, speakText } from '../utils/speech.js';
+import {
+  STATUS_META,
+  formatShortTime,
+  hasBuiltInWordAudio,
+  hasNativeEnglishTTS,
+  speakText,
+} from '../utils/speech.js';
 
 const TOPICS = [
   '全部',
@@ -24,6 +30,7 @@ const SORT_OPTIONS = [
 
 export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
   const accent = summary?.accent || 'us';
+  const nativeTtsReady = hasNativeEnglishTTS();
 
   const [scope, setScope] = useState('active');
   const [sort, setSort] = useState('mistakes');
@@ -59,6 +66,11 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
   const [retryReport, setRetryReport] = useState(null);
   const [retryError, setRetryError] = useState('');
 
+  const onSummaryUpdateRef = useRef(onSummaryUpdate);
+  useEffect(() => {
+    onSummaryUpdateRef.current = onSummaryUpdate;
+  }, [onSummaryUpdate]);
+
   const loadMistakes = useCallback(
     async ({
       nextScope = scope,
@@ -80,8 +92,8 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
         setCounts(
           data.counts || { activeTotal: 0, conqueredTotal: 0, totalMistakeHits: 0 }
         );
-        if (data.summary && onSummaryUpdate) {
-          onSummaryUpdate(data.summary);
+        if (data.summary && onSummaryUpdateRef.current) {
+          onSummaryUpdateRef.current(data.summary);
         }
         setSelectedId((prev) => {
           if (list.length === 0) return null;
@@ -94,7 +106,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
         setLoading(false);
       }
     },
-    [onSummaryUpdate, scope, search, sort, topic]
+    [scope, search, sort, topic]
   );
 
   useEffect(() => {
@@ -688,7 +700,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                             className="btn btn--sm btn--subtle"
                             onClick={() => speakText(selectedWord.word, accent)}
                           >
-                            朗读
+                            清晰发音
                           </button>
                         </div>
                         <p className="coach-word-meaning">{selectedWord.meaningZh}</p>
@@ -766,13 +778,15 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                                       {row.role}
                                     </span>
                                     <strong>{row.word}</strong>
-                                    <button
-                                      type="button"
-                                      className="btn btn--sm btn--ghost"
-                                      onClick={() => speakText(row.word, accent)}
-                                    >
-                                      听读音
-                                    </button>
+                                    {hasBuiltInWordAudio(row.word) || nativeTtsReady ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn--sm btn--ghost"
+                                        onClick={() => speakText(row.word, accent)}
+                                      >
+                                        听读音
+                                      </button>
+                                    ) : null}
                                   </div>
                                   <span className="coach-compare-row__meaning">{row.meaning}</span>
                                 </div>

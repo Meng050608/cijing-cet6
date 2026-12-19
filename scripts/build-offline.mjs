@@ -20,6 +20,7 @@ try {
   await build({
     root: rootDir,
     configFile: false,
+    publicDir: false,
     base: './',
     plugins: [react()],
     define: {
@@ -56,6 +57,18 @@ try {
     ? fs.readFileSync(path.join(tempOutDir, cssFile), 'utf8').replace(/<\/style/gi, '<\\/style')
     : '';
 
+  // 内嵌 60 个核心词清晰美音 MP3（Base64），让单文件离线版在手机与电脑上同样清晰秒播
+  const audioDir = path.join(rootDir, 'public', 'audio', 'us');
+  const offlineAudioMap = {};
+  if (fs.existsSync(audioDir)) {
+    for (const fileName of fs.readdirSync(audioDir)) {
+      if (!fileName.endsWith('.mp3')) continue;
+      const slug = fileName.slice(0, -4).toLowerCase();
+      offlineAudioMap[slug] = fs.readFileSync(path.join(audioDir, fileName)).toString('base64');
+    }
+  }
+  const offlineAudioScript = `window.__CIJING_OFFLINE_AUDIO__=${JSON.stringify(offlineAudioMap)};`;
+
   const singleHtml = `<!doctype html>
 <html lang="zh-CN">
   <head>
@@ -66,6 +79,7 @@ try {
   </head>
   <body>
     <div id="root"></div>
+    <script>${offlineAudioScript}</script>
     <script>${jsCode}</script>
   </body>
 </html>

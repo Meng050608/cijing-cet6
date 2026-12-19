@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { fetchHealth, fetchStatsSummary, isBrowserStandaloneMode } from './api.js';
 import LearnPage from './pages/LearnPage.jsx';
 import PracticePage from './pages/PracticePage.jsx';
@@ -9,8 +9,40 @@ const NAV_ITEMS = [
   { key: 'learn', label: '今日背词', shortLabel: '背词' },
   { key: 'practice', label: '脱图实战', shortLabel: '实战' },
   { key: 'mistakes', label: '错词教练', shortLabel: '错词' },
-  { key: 'stats', label: '看板与设置', shortLabel: '看板' },
+  { key: 'stats', label: '看板设置', shortLabel: '看板' },
 ];
+
+function NavIcon({ name }) {
+  if (name === 'learn') {
+    return (
+      <svg viewBox="0 0 24 24" className="mobile-nav__icon" aria-hidden="true">
+        <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5V5.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M8 7h8M8 11h6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (name === 'practice') {
+    return (
+      <svg viewBox="0 0 24 24" className="mobile-nav__icon" aria-hidden="true">
+        <path d="M9 11l2.2 2.2L15.5 9" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      </svg>
+    );
+  }
+  if (name === 'mistakes') {
+    return (
+      <svg viewBox="0 0 24 24" className="mobile-nav__icon" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M12 8v5M12 16h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" className="mobile-nav__icon" aria-hidden="true">
+      <path d="M5 19V11M12 19V6M19 19v-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 function getRouteFromHash() {
   const raw = window.location.hash.replace(/^#\/?/, '').trim();
@@ -48,7 +80,7 @@ export default function App() {
     };
   }, []);
 
-  function handleSummaryUpdate(nextSummary) {
+  const handleSummaryUpdate = useCallback((nextSummary) => {
     if (!nextSummary) return;
     setSummary(nextSummary);
     setHealth((prev) =>
@@ -63,14 +95,15 @@ export default function App() {
           }
         : prev
     );
-  }
+  }, []);
 
-  function navigate(nextKey, options = {}) {
+  const navigate = useCallback((nextKey, options = {}) => {
     if (Array.isArray(options.seedWordIds) && options.seedWordIds.length > 0) {
       setPracticeSeedWordIds(options.seedWordIds);
     }
     window.location.hash = `#/${nextKey}`;
-  }
+    window.scrollTo(0, 0);
+  }, []);
 
   return (
     <div className="app-shell">
@@ -157,7 +190,8 @@ export default function App() {
             className={`mobile-nav__btn ${route === item.key ? 'mobile-nav__btn--active' : ''}`}
             onClick={() => navigate(item.key)}
           >
-            {item.shortLabel}
+            <NavIcon name={item.key} />
+            <span>{item.shortLabel}</span>
           </button>
         ))}
       </nav>
