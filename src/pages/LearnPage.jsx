@@ -1007,7 +1007,7 @@ export default function LearnPage({
             onClick={() => setActiveTab('catalog')}
           >
             <span className="hub-search-trigger__placeholder">
-              查词与词库 · 纲内词插队 / 超纲词入计划
+              查词与词库 · 搜六级词一键插队优先背
             </span>
             <span className="hub-search-trigger__tag">查词</span>
           </button>
@@ -1063,7 +1063,6 @@ export default function LearnPage({
               <span className="muted-text">
                 当前队列：<strong>{activeModeLabel}</strong>
                 {selectedTopic !== '全部' ? ` · ${selectedTopic}` : ''}
-                {customWordsCount > 0 ? ` · 含 +${customWordsCount} 超纲自选` : ''}
               </span>
               <button
                 type="button"
@@ -1238,7 +1237,7 @@ export default function LearnPage({
               onClick={() => setActiveTab('catalog')}
             >
               <strong>查词与词库</strong>
-              <span>纲内词插队 · 超纲词入计划</span>
+              <span>搜六级大纲 · 一键插队优先学</span>
             </button>
             <button
               type="button"

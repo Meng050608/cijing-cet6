@@ -22,15 +22,6 @@ import {
 
 const PAGE_SIZE = 50;
 
-const TOPIC_OPTIONS = [
-  '学术与社会',
-  '科技与创新',
-  '校园与规划',
-  '心理与生活',
-  '环境与生态',
-  '经济与管理',
-];
-
 const STATUS_FILTERS = [
   { key: 'all', label: '全部状态' },
   { key: 'plan', label: '计划优先' },
@@ -53,7 +44,6 @@ const CEFR_FILTERS = [
   { key: 'all', label: '全部词频' },
   { key: '六级高频', label: '六级高频' },
   { key: '六级大纲', label: '六级大纲' },
-  { key: '超纲自选', label: '超纲自选' },
 ];
 
 export default function WordCatalogPanel({
@@ -83,21 +73,8 @@ export default function WordCatalogPanel({
   const [feedback, setFeedback] = useState('');
   const [speakingWord, setSpeakingWord] = useState(false);
 
-  // 合并后的查词入计划状态（超纲拓展词 + 我的计划优先词 + 自建任意生词）
-  const [lookupMeta, setLookupMeta] = useState({
-    extendedMatches: [],
-    myPlanWords: [],
-    canCreateCustom: false,
-    normalizedWord: '',
-  });
+  const [myPlanWords, setMyPlanWords] = useState([]);
   const [busyPlanKey, setBusyPlanKey] = useState('');
-  const [customPos, setCustomPos] = useState('n.');
-  const [customPhonetic, setCustomPhonetic] = useState('');
-  const [customMeaning, setCustomMeaning] = useState('');
-  const [customExampleEn, setCustomExampleEn] = useState('');
-  const [customTopic, setCustomTopic] = useState('学术与社会');
-  const [fetchingOpenDict, setFetchingOpenDict] = useState(false);
-  const [openDictHint, setOpenDictHint] = useState('');
 
   const listScrollRef = useRef(0);
   const nativeTtsReady = hasNativeEnglishTTS();
@@ -126,7 +103,7 @@ export default function WordCatalogPanel({
           limit: PAGE_SIZE,
           offset,
         }),
-        append ? Promise.resolve(null) : lookupDictionaryWords(nextSearch).catch(() => null),
+        append ? Promise.resolve(null) : lookupDictionaryWords('').catch(() => null),
       ]);
 
       const fetched = data.items || [];
@@ -135,12 +112,7 @@ export default function WordCatalogPanel({
       setTopics(['全部', ...(data.topics || [])]);
 
       if (lookupData) {
-        setLookupMeta({
-          extendedMatches: lookupData.extendedMatches || [],
-          myPlanWords: lookupData.myPlanWords || [],
-          canCreateCustom: Boolean(lookupData.canCreateCustom),
-          normalizedWord: lookupData.normalizedWord || '',
-        });
+        setMyPlanWords((lookupData.myPlanWords || []).filter((w) => !w.isCustom));
       }
 
       if (append) {
@@ -153,10 +125,7 @@ export default function WordCatalogPanel({
         if (fetched.length) {
           setActiveId((prev) => (fetched.some((w) => w.id === prev) ? prev : fetched[0].id));
           preloadWordAudioBatch(
-            [
-              ...fetched.slice(0, 4).map((w) => w.word),
-              ...(lookupData?.extendedMatches || []).slice(0, 2).map((w) => w.word),
-            ],
+            fetched.slice(0, 4).map((w) => w.word),
             accent
           );
         } else {
@@ -179,13 +148,6 @@ export default function WordCatalogPanel({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
-
-  useEffect(() => {
-    setCustomMeaning('');
-    setCustomPhonetic('');
-    setCustomExampleEn('');
-    setOpenDictHint('');
-  }, [lookupMeta.normalizedWord]);
 
   const activeIndex = words.findIndex((item) => item.id === activeId);
   const activeWord = (activeIndex >= 0 ? words[activeIndex] : words[0]) || null;
@@ -268,39 +230,18 @@ export default function WordCatalogPanel({
     if (e) e.stopPropagation();
     if (busyPlanKey) return;
     setBusyPlanKey(`pin-${item.id}`);
-    setError('');
+    setFeedback('');
     try {
       const res = await addWordToStudyPlan({ wordId: item.id });
       setWords((prev) => prev.map((w) => (w.id === res.word.id ? res.word : w)));
       setFeedback(`已将「${item.word}」插队至今日背词第 1 位！`);
       if (onReviewSuccess) onReviewSuccess(res.summary);
-      const refreshedLookup = await lookupDictionaryWords(search).catch(() => null);
+      const refreshedLookup = await lookupDictionaryWords('').catch(() => null);
       if (refreshedLookup) {
-        setLookupMeta({
-          extendedMatches: refreshedLookup.extendedMatches || [],
-          myPlanWords: refreshedLookup.myPlanWords || [],
-          canCreateCustom: Boolean(refreshedLookup.canCreateCustom),
-          normalizedWord: refreshedLookup.normalizedWord || '',
-        });
+        setMyPlanWords((refreshedLookup.myPlanWords || []).filter((w) => !w.isCustom));
       }
     } catch (err) {
-      setError(err.message || '加入今日计划失败');
-    } finally {
-      setBusyPlanKey('');
-    }
-  }
-
-  async function handleAddExtended(item) {
-    if (busyPlanKey) return;
-    setBusyPlanKey(`ext-${item.word}`);
-    setError('');
-    try {
-      const res = await addWordToStudyPlan({ word: item.word });
-      setFeedback(`已将超纲词「${item.word}」并入六级学习计划与今日背词首位！`);
-      if (onReviewSuccess) onReviewSuccess(res.summary);
-      await loadWords(search, selectedTopic, statusFilter);
-    } catch (err) {
-      setError(err.message || '加入学习计划失败');
+      setFeedback(err.message || '加入今日计划失败');
     } finally {
       setBusyPlanKey('');
     }
@@ -309,86 +250,13 @@ export default function WordCatalogPanel({
   async function handleRemovePlan(item) {
     if (busyPlanKey) return;
     setBusyPlanKey(`rm-${item.id}`);
-    setError('');
     try {
-      const res = await removeWordFromStudyPlan(item.id, {
-        removeCustom: Boolean(item.isCustom),
-      });
-      setFeedback(
-        res.deletedCustom
-          ? `已将自选超纲词「${item.word}」移出学习计划`
-          : `已取消「${item.word}」的今日插队置顶`
-      );
+      const res = await removeWordFromStudyPlan(item.id, { removeCustom: false });
+      setFeedback(`已取消「${item.word}」的今日插队置顶`);
       if (onReviewSuccess) onReviewSuccess(res.summary);
       await loadWords(search, selectedTopic, statusFilter);
     } catch (err) {
-      setError(err.message || '移出计划失败');
-    } finally {
-      setBusyPlanKey('');
-    }
-  }
-
-  async function handleFetchOpenDictHint() {
-    if (!lookupMeta.normalizedWord || fetchingOpenDict) return;
-    setFetchingOpenDict(true);
-    setOpenDictHint('');
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
-      const resp = await fetch(
-        `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(lookupMeta.normalizedWord)}`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timer);
-      if (!resp.ok) throw new Error('未检索到公开英文词条');
-      const json = await resp.json();
-      const first = Array.isArray(json) ? json[0] : null;
-      const phoneticText =
-        first?.phonetic || first?.phonetics?.find((p) => p?.text)?.text || '';
-      const firstMeaning = first?.meanings?.[0];
-      const posMap = { noun: 'n.', verb: 'v.', adjective: 'adj.', adverb: 'adv.' };
-      if (phoneticText) setCustomPhonetic(phoneticText);
-      if (firstMeaning?.partOfSpeech && posMap[firstMeaning.partOfSpeech]) {
-        setCustomPos(posMap[firstMeaning.partOfSpeech]);
-      }
-      const def = firstMeaning?.definitions?.[0];
-      if (def?.example && !customExampleEn) setCustomExampleEn(def.example);
-      setOpenDictHint(
-        def?.definition
-          ? `英文释义参考：${def.definition}`
-          : '已拉取音标与词性，请补充简短中文释义后加入计划'
-      );
-    } catch {
-      setOpenDictHint('当前离线或未查到公开英文释义，可直接填写中文释义一键建卡入计划');
-    } finally {
-      setFetchingOpenDict(false);
-    }
-  }
-
-  async function handleCreateCustomWord(event) {
-    event.preventDefault();
-    if (!lookupMeta.normalizedWord || busyPlanKey) return;
-    if (!customMeaning.trim()) {
-      setError('请填写简短中文释义（如：协同增效 / 意外机缘）');
-      return;
-    }
-    setBusyPlanKey('create-custom');
-    setError('');
-    try {
-      const res = await addWordToStudyPlan({
-        word: lookupMeta.normalizedWord,
-        pos: customPos,
-        phonetic: customPhonetic.trim(),
-        meaningZh: customMeaning.trim(),
-        exampleEn: customExampleEn.trim(),
-        topic: customTopic,
-      });
-      setFeedback(`已创建超纲词「${res.word.word}」并排入今日背词计划第 1 位！`);
-      setSearch('');
-      if (onReviewSuccess) onReviewSuccess(res.summary);
-      await loadWords('', selectedTopic, statusFilter);
-    } catch (err) {
-      setError(err.message || '创建超纲词失败');
+      setFeedback(err.message || '移出计划失败');
     } finally {
       setBusyPlanKey('');
     }
@@ -657,9 +525,8 @@ export default function WordCatalogPanel({
     );
   }
 
-  /* ==================== 形态 A：查词入计划 + 精简词库列表页 ==================== */
+  /* ==================== 形态 A：专注六级大纲的查词插队与精简列表页 ==================== */
   const hasSearch = Boolean(search.trim());
-  const showExtendedSection = hasSearch && lookupMeta.extendedMatches.length > 0;
 
   return (
     <div className="catalog-stack">
@@ -669,7 +536,7 @@ export default function WordCatalogPanel({
             type="search"
             className="text-input catalog-search-input"
             maxLength={50}
-            placeholder="查纲内词插队 / 搜超纲词加入计划..."
+            placeholder="搜六级大纲单词或中文释义（支持一键插队）..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -699,10 +566,10 @@ export default function WordCatalogPanel({
         </form>
 
         <p className="catalog-advantage-tip">
-          支持<strong>「查词即入计划」</strong>：区别于传统应用查词仅能存入收藏夹，搜纲内词可一键插队提前背，搜超纲词可直接并入背词与语境测验。
+          支持<strong>「查词即入计划」</strong>：区别于传统应用查词仅能存入收藏夹，在此搜到任意六级纲内词均可一键插队至今日首位，立即进入背词与语境测验。
         </p>
 
-        {(activeFilterCount > 0) && !filterOpen ? (
+        {activeFilterCount > 0 && !filterOpen ? (
           <div className="catalog-active-bar">
             <span className="muted-text">
               当前筛选：
@@ -815,12 +682,12 @@ export default function WordCatalogPanel({
         </div>
       ) : null}
 
-      {/* 我的计划优先词精简条（有插队或自选超纲词时显示，可一键立即优先背词） */}
-      {lookupMeta.myPlanWords.length > 0 && !hasSearch ? (
+      {/* 我的计划优先词精简条（有插队词时展示，可一键立即优先背词） */}
+      {myPlanWords.length > 0 && !hasSearch ? (
         <div className="catalog-plan-strip">
           <div className="catalog-plan-strip__head">
             <span>
-              已入今日优先计划（<strong>{lookupMeta.myPlanWords.length}</strong> 词）
+              已插队今日优先背（<strong>{myPlanWords.length}</strong> 词）
             </span>
             {onStartPriorityStudy ? (
               <button
@@ -833,7 +700,7 @@ export default function WordCatalogPanel({
             ) : null}
           </div>
           <div className="catalog-plan-pills">
-            {lookupMeta.myPlanWords.slice(0, 8).map((item) => (
+            {myPlanWords.slice(0, 8).map((item) => (
               <span key={item.id} className="catalog-plan-pill">
                 <button
                   type="button"
@@ -845,7 +712,7 @@ export default function WordCatalogPanel({
                 <button
                   type="button"
                   className="catalog-plan-pill__rm"
-                  title="移出优先计划"
+                  title="取消插队"
                   disabled={busyPlanKey === `rm-${item.id}`}
                   onClick={() => handleRemovePlan(item)}
                 >
@@ -855,96 +722,6 @@ export default function WordCatalogPanel({
             ))}
           </div>
         </div>
-      ) : null}
-
-      {/* 搜索命中超纲拓展词时：一键并入六级学习计划 */}
-      {showExtendedSection ? (
-        <div className="word-list-card">
-          <div className="card-head">
-            <h2>超纲高频拓展词（一键加入学习计划）</h2>
-            <span className="muted-text">{lookupMeta.extendedMatches.length} 词</span>
-          </div>
-          <ul className="word-list word-list--page">
-            {lookupMeta.extendedMatches.slice(0, 6).map((item) => (
-              <li key={item.word} className="word-row word-row--static">
-                <div className="word-row__main">
-                  <div className="word-row__title">
-                    <strong>{item.word}</strong>
-                    <span className="tag-mini">{item.pos}</span>
-                    <span className="pill pill--amber">超纲高频</span>
-                  </div>
-                  <p className="word-row__meaning">{item.meaningZh}</p>
-                </div>
-                <div className="word-row__right">
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--sm"
-                    disabled={busyPlanKey === `ext-${item.word}`}
-                    onClick={() => handleAddExtended(item)}
-                  >
-                    {busyPlanKey === `ext-${item.word}` ? '加入中...' : '+ 加入计划'}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {/* 搜到词库未收录的任意英文生词时：支持直接建卡并入学习计划 */}
-      {hasSearch && lookupMeta.canCreateCustom ? (
-        <form className="word-list-card custom-word-inline" onSubmit={handleCreateCustomWord}>
-          <div className="card-head">
-            <h2>将生词「{lookupMeta.normalizedWord}」加入学习计划</h2>
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              disabled={fetchingOpenDict}
-              onClick={handleFetchOpenDictHint}
-            >
-              {fetchingOpenDict ? '补全中...' : '自动补全音标'}
-            </button>
-          </div>
-          {openDictHint ? <p className="muted-text" style={{ margin: '0 0 8px' }}>{openDictHint}</p> : null}
-          <div className="catalog-custom-grid">
-            <input
-              type="text"
-              className="text-input"
-              maxLength={80}
-              placeholder="输入中文释义（必填，如：协同增效）"
-              value={customMeaning}
-              onChange={(e) => setCustomMeaning(e.target.value)}
-            />
-            <div className="catalog-custom-row">
-              <select
-                className="text-input"
-                value={customPos}
-                onChange={(e) => setCustomPos(e.target.value)}
-              >
-                <option value="n.">n.</option>
-                <option value="v.">v.</option>
-                <option value="adj.">adj.</option>
-                <option value="adv.">adv.</option>
-              </select>
-              <select
-                className="text-input"
-                value={customTopic}
-                onChange={(e) => setCustomTopic(e.target.value)}
-              >
-                {TOPIC_OPTIONS.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                className="btn btn--primary btn--sm"
-                disabled={busyPlanKey === 'create-custom'}
-              >
-                {busyPlanKey === 'create-custom' ? '加入中...' : '+ 加入计划'}
-              </button>
-            </div>
-          </div>
-        </form>
       ) : null}
 
       {loading ? (
@@ -965,26 +742,24 @@ export default function WordCatalogPanel({
           </button>
         </div>
       ) : words.length === 0 ? (
-        !showExtendedSection && !lookupMeta.canCreateCustom ? (
-          <div className="state-card">
-            <h3>没有找到符合条件的六级词条</h3>
-            <p>可直接输入完整英文单词将其作为超纲生词加入学习计划，或重置筛选条件。</p>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => {
-                setSearch('');
-                setSelectedTopic('全部');
-                setPosFilter('all');
-                setCefrFilter('all');
-                setStatusFilter('all');
-                loadWords('', '全部', 'all', { pos: 'all', cefr: 'all' });
-              }}
-            >
-              重置筛选条件
-            </button>
-          </div>
-        ) : null
+        <div className="state-card">
+          <h3>六级大纲词库中未找到匹配词条</h3>
+          <p>本应用专注六级完整大纲与核心高频词，可检查拼写或重置筛选浏览全部词条。</p>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setSearch('');
+              setSelectedTopic('全部');
+              setPosFilter('all');
+              setCefrFilter('all');
+              setStatusFilter('all');
+              loadWords('', '全部', 'all', { pos: 'all', cefr: 'all' });
+            }}
+          >
+            重置筛选条件
+          </button>
+        </div>
       ) : (
         <div className="word-list-card">
           <div className="card-head">
