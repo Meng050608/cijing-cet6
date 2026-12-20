@@ -51,6 +51,7 @@ function mapWordDto(row, { now = new Date(), queueReason = null } = {}) {
     topic: row.topic,
     isCore: Boolean(row.is_core),
     isCustom: Boolean(row.is_custom),
+    detailLoaded: true,
     confusable,
     ...(queueReason ? { queueReason } : {}),
     progress: {
@@ -761,11 +762,40 @@ router.post('/:id/restore', (req, res) => {
   });
 });
 
-// 词库总览检索接口（支持词书切换、分页懒加载、关键词、话题与掌握状态筛选）
+// 单条单词详情水合接口
+router.get('/:id(\\d+)', (req, res) => {
+  const wordId = Number(req.params.id);
+  const row = db
+    .prepare(`
+      SELECT
+        w.*,
+        p.status, p.familiarity, p.review_count, p.mistake_count,
+        p.interval_days, p.ease_factor, p.last_reviewed_at, p.next_review_at, p.pinned_at
+      FROM words w
+      LEFT JOIN word_progress p ON p.word_id = w.id
+      WHERE w.id = ?
+    `)
+    .get(wordId);
+
+  if (!row) {
+    return res.status(404).json({
+      ok: false,
+      error: { code: 'WORD_NOT_FOUND', message: '未找到对应的单词详情' },
+    });
+  }
+
+  res.json({
+    ok: true,
+    data: {
+      word: mapWordDto(row, { now: new Date() }),
+    },
+  });
+});
+
+// 词库总览检索接口（统一完整六级大纲，支持分页懒加载、关键词、话题与掌握状态筛选）
 router.get('/', (req, res) => {
   const now = new Date();
   const nowStr = formatLocalDateTime(now);
-  const summary = getStatsSummary();
   const rawSearch = String(req.query.search || '').trim();
   if (rawSearch.length > 50) {
     return res.status(400).json({
@@ -776,8 +806,7 @@ router.get('/', (req, res) => {
   const escapedSearch = rawSearch.replace(/[\\%_]/g, '\\$&');
   const topic = String(req.query.topic || '').trim();
   const statusFilter = String(req.query.status || '').trim();
-  const rawBook = String(req.query.book || summary.wordBook || 'full').trim();
-  const activeBook = rawBook === 'core' ? 'core' : 'full';
+  const activeBook = 'full';
 
   const rawLimit = req.query.limit !== undefined ? Number(req.query.limit) : 60;
   const limit = Number.isFinite(rawLimit) ? Math.max(10, Math.min(200, Math.round(rawLimit))) : 60;
@@ -787,9 +816,6 @@ router.get('/', (req, res) => {
   const clauses = [];
   const params = [];
 
-  if (activeBook === 'core') {
-    clauses.push('(w.is_core = 1 OR w.is_custom = 1)');
-  }
   if (escapedSearch) {
     clauses.push("(lower(w.word) LIKE ? ESCAPE '\\' OR lower(w.meaning_zh) LIKE ? ESCAPE '\\')");
     const kw = escapedSearch.toLowerCase();
@@ -827,7 +853,7 @@ router.get('/', (req, res) => {
     FROM words w
     LEFT JOIN word_progress p ON p.word_id = w.id
     ${whereSql}
-    ORDER BY p.pinned_at DESC, w.is_custom DESC, w.is_core DESC, w.id ASC
+    ORDER BY p.pinned_at DESC, w.is_custom DESC, lower(w.word) ASC, w.id ASC
     LIMIT ? OFFSET ?
   `).all(...params, limit, offset);
 

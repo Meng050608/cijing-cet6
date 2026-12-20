@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchStudyQueue,
   isBrowserStandaloneMode,
@@ -6,8 +6,6 @@ import {
   submitWordReview,
   updateSettings,
 } from '../api.js';
-import WordCatalogPanel from '../components/WordCatalogPanel.jsx';
-import WordLookupPanel from '../components/WordLookupPanel.jsx';
 import {
   STATUS_META,
   formatShortTime,
@@ -15,10 +13,16 @@ import {
   hasBuiltInWordAudio,
   hasNativeEnglishTTS,
   highlightWordParts,
-  preloadWordAudio,
+  preloadWordAudioBatch,
   speakText,
   stopSpeaking,
 } from '../utils/speech.js';
+
+const loadWordCatalogPanel = () => import('../components/WordCatalogPanel.jsx');
+const loadWordLookupPanel = () => import('../components/WordLookupPanel.jsx');
+
+const WordCatalogPanel = React.lazy(loadWordCatalogPanel);
+const WordLookupPanel = React.lazy(loadWordLookupPanel);
 
 const QUEUE_MODES = [
   { key: 'mixed', label: '智能混合（计划优先）' },
@@ -61,8 +65,6 @@ export default function LearnPage({
   const [topics, setTopics] = useState(['全部']);
   const [dailyGoal, setDailyGoal] = useState(summary?.dailyGoal || 10);
   const [accent, setAccent] = useState(summary?.accent || 'us');
-  const [wordBook, setWordBook] = useState(summary?.wordBook || 'full');
-  const [switchingBook, setSwitchingBook] = useState(false);
   const [learnerName, setLearnerName] = useState(summary?.learnerName || '六级备考同学');
 
   const [filterOpen, setFilterOpen] = useState(false);
@@ -114,9 +116,6 @@ export default function LearnPage({
       setAccent(summary.accent);
       if (!planOpen) setDraftAccent(summary.accent);
     }
-    if (summary?.wordBook) {
-      setWordBook(summary.wordBook);
-    }
     if (summary?.learnerName) {
       setLearnerName(summary.learnerName);
       if (!planOpen) setDraftName(summary.learnerName);
@@ -157,14 +156,19 @@ export default function LearnPage({
   }, []);
 
   const currentWord = queue[currentIndex] || null;
-  const nextWord = queue[currentIndex + 1] || null;
   const isSessionComplete = !loading && !error && queue.length > 0 && currentIndex >= queue.length;
   const isRevealed = !blindMode || revealed;
 
+  // 队列前瞻 5 词内存音频预热：看词前已完成 ~28 KB MP3 内存预取，点击发音 0ms 秒响
   useEffect(() => {
-    if (currentWord?.word) preloadWordAudio(currentWord.word, accent);
-    if (nextWord?.word) preloadWordAudio(nextWord.word, accent);
-  }, [currentWord?.word, nextWord?.word, accent]);
+    const upcomingWords = queue
+      .slice(currentIndex, currentIndex + 5)
+      .map((item) => item?.word)
+      .filter(Boolean);
+    if (upcomingWords.length > 0) {
+      preloadWordAudioBatch(upcomingWords, accent);
+    }
+  }, [queue, currentIndex, accent]);
 
   const setImmersive = useCallback(
     (flag) => {
@@ -210,23 +214,6 @@ export default function LearnPage({
       }
     } catch {
       // ignore
-    }
-  }
-
-  async function handleBookChange(nextBook) {
-    if (nextBook === wordBook || switchingBook) return;
-    setSwitchingBook(true);
-    setWordBook(nextBook);
-    try {
-      const updated = await updateSettings({ wordBook: nextBook });
-      if (updated?.summary && onSummaryUpdate) {
-        onSummaryUpdate(updated.summary);
-      }
-      await loadQueue({ mode: queueMode, topic: selectedTopic, limit: dailyGoal });
-    } catch (err) {
-      setError(err.message || '切换词书失败，请重试');
-    } finally {
-      setSwitchingBook(false);
     }
   }
 
@@ -535,8 +522,6 @@ export default function LearnPage({
 
   const reviewedToday = summary?.reviewedToday ?? queueMeta?.reviewedToday ?? 0;
   const totalWords = summary?.totalWords ?? 2947;
-  const coreWordsCount = summary?.coreWordsCount ?? 60;
-  const fullSyllabusCount = summary?.fullSyllabusCount ?? totalWords;
   const masteredCount = summary?.mastered ?? 0;
   const dueTotal = summary?.dueCount ?? queueMeta?.totalDue ?? 0;
   const pinnedTotal = summary?.pinnedPlanCount ?? queueMeta?.totalPinned ?? 0;
@@ -984,6 +969,8 @@ export default function LearnPage({
             role="tab"
             aria-selected={activeTab === 'lookup'}
             className={`segmented-btn ${activeTab === 'lookup' ? 'segmented-btn--active' : ''}`}
+            onMouseEnter={() => loadWordLookupPanel().catch(() => {})}
+            onTouchStart={() => loadWordLookupPanel().catch(() => {})}
             onClick={() => setActiveTab('lookup')}
           >
             查词入计划
@@ -994,6 +981,8 @@ export default function LearnPage({
             role="tab"
             aria-selected={activeTab === 'catalog'}
             className={`segmented-btn ${activeTab === 'catalog' ? 'segmented-btn--active' : ''}`}
+            onMouseEnter={() => loadWordCatalogPanel().catch(() => {})}
+            onTouchStart={() => loadWordCatalogPanel().catch(() => {})}
             onClick={() => setActiveTab('catalog')}
           >
             词库 ({totalWords})
@@ -1002,21 +991,38 @@ export default function LearnPage({
       </div>
 
       {activeTab === 'lookup' ? (
-        <WordLookupPanel
-          accent={accent}
-          onPlanChanged={handlePlanUpdatedAndReload}
-          onStartPriorityStudy={handleStartPriorityStudy}
-        />
-      ) : activeTab === 'catalog' ? (
-        <WordCatalogPanel
-          accent={accent}
-          wordBook={wordBook}
-          onToggleAccent={handleToggleAccent}
-          onReviewSuccess={handlePlanUpdatedAndReload}
-          onSpeechUnsupported={() =>
-            setSpeechNotice('当前浏览器暂不支持整句朗读，可点击单词听清晰原生发音')
+        <Suspense
+          fallback={
+            <div className="state-card">
+              <div className="spinner" />
+              <p>正在打开查词面板...</p>
+            </div>
           }
-        />
+        >
+          <WordLookupPanel
+            accent={accent}
+            onPlanChanged={handlePlanUpdatedAndReload}
+            onStartPriorityStudy={handleStartPriorityStudy}
+          />
+        </Suspense>
+      ) : activeTab === 'catalog' ? (
+        <Suspense
+          fallback={
+            <div className="state-card">
+              <div className="spinner" />
+              <p>正在打开六级大纲词库...</p>
+            </div>
+          }
+        >
+          <WordCatalogPanel
+            accent={accent}
+            onToggleAccent={handleToggleAccent}
+            onReviewSuccess={handlePlanUpdatedAndReload}
+            onSpeechUnsupported={() =>
+              setSpeechNotice('当前浏览器暂不支持整句朗读，可点击单词听清晰原生发音')
+            }
+          />
+        </Suspense>
       ) : (
         <div className="hub-stack">
           {/* 顶部醒目即点即查入口框 */}
@@ -1036,7 +1042,7 @@ export default function LearnPage({
             <div className="hub-main-card__top">
               <div>
                 <span className="pill pill--sage">
-                  {wordBook === 'core' ? '高频精讲核心包' : '六级完整大纲'} · {learnerName}
+                  六级大纲词库 · {learnerName}
                 </span>
                 <h1 className="hub-goal-title">
                   今日已学 <strong>{reviewedToday}</strong> / {dailyGoal} 词
@@ -1053,31 +1059,6 @@ export default function LearnPage({
                 }}
               >
                 {planOpen ? '收起设置' : '调整计划'}
-              </button>
-            </div>
-
-            <div className="hub-book-switch" role="tablist" aria-label="双层词书切换">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={wordBook === 'full'}
-                disabled={switchingBook}
-                className={`hub-book-pill ${wordBook === 'full' ? 'hub-book-pill--active' : ''}`}
-                onClick={() => handleBookChange('full')}
-              >
-                <span>六级完整大纲</span>
-                <strong>{fullSyllabusCount} 词</strong>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={wordBook === 'core'}
-                disabled={switchingBook}
-                className={`hub-book-pill ${wordBook === 'core' ? 'hub-book-pill--active' : ''}`}
-                onClick={() => handleBookChange('core')}
-              >
-                <span>高频精讲核心包</span>
-                <strong>{coreWordsCount} 词</strong>
               </button>
             </div>
 

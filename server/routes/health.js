@@ -10,14 +10,10 @@ const mcpEntryAbsPath = path.resolve(__dirname, '../../mcp/server.js');
 const router = Router();
 
 export function getActiveWordBook() {
-  const row = db.prepare('SELECT word_book FROM app_settings WHERE id = 1').get();
-  return row?.word_book === 'core' ? 'core' : 'full';
+  return 'full';
 }
 
-export function getBookScopeClause(wordBook, alias = 'w') {
-  if (wordBook === 'core') {
-    return `(${alias}.is_core = 1 OR ${alias}.is_custom = 1)`;
-  }
+export function getBookScopeClause(_wordBook, _alias = 'w') {
   return '1 = 1';
 }
 
@@ -32,7 +28,7 @@ export function getStatsSummary() {
     WHERE id = 1
   `).get();
 
-  const wordBook = settings?.word_book === 'core' ? 'core' : 'full';
+  const wordBook = 'full';
   const bookWhere = getBookScopeClause(wordBook, 'w');
 
   const statusRows = db.prepare(`
@@ -133,7 +129,7 @@ router.get('/health', (_req, res) => {
     ok: true,
     data: {
       service: 'cijing-cet6-api',
-      version: '2.1.0',
+      version: '2.2.0',
       runtimeMode: 'sqlite_server',
       nodeVersion: process.version,
       sqliteReady: true,
@@ -332,7 +328,7 @@ router.get('/stats/dashboard', (_req, res) => {
       mcpStatus: {
         enabled: mcpReady,
         serverName: 'cijing-cet6-mcp',
-        version: '2.1.0',
+        version: '2.2.0',
         entryFile: 'mcp/server.js',
         dbFile: getDbFilePath().split(/[\\/]/).slice(-2).join('/'),
         mcpSessionsCount,
@@ -367,7 +363,7 @@ router.get('/settings', (_req, res) => {
       learnerName: row?.learner_name || '六级备考同学',
       dailyGoal: Number(row?.daily_goal || 10),
       accent: row?.accent || 'us',
-      wordBook: row?.word_book === 'core' ? 'core' : 'full',
+      wordBook: 'full',
       aiMode: row?.ai_mode || 'builtin',
       llmBaseUrl: row?.llm_base_url || '',
       llmModel: row?.llm_model || '',
@@ -398,18 +394,7 @@ router.put('/settings', (req, res) => {
     });
   }
 
-  const nextWordBook =
-    body.wordBook !== undefined
-      ? String(body.wordBook).trim()
-      : current?.word_book === 'core'
-        ? 'core'
-        : 'full';
-  if (!['full', 'core'].includes(nextWordBook)) {
-    return res.status(400).json({
-      ok: false,
-      error: { code: 'INVALID_WORD_BOOK', message: '词书仅支持 full（完整六级大纲）或 core（高频精讲核心包）' },
-    });
-  }
+  const nextWordBook = 'full';
 
   let nextLearnerName = current?.learner_name || '六级备考同学';
   if (body.learnerName !== undefined) {

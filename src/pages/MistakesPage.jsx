@@ -9,6 +9,7 @@ import {
   formatShortTime,
   hasBuiltInWordAudio,
   hasNativeEnglishTTS,
+  preloadWordAudio,
   speakText,
 } from '../utils/speech.js';
 
@@ -119,6 +120,12 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
     () => items.find((w) => w.id === selectedId) || null,
     [items, selectedId]
   );
+
+  useEffect(() => {
+    if (selectedWord?.word) {
+      preloadWordAudio(selectedWord.word, accent, { highPriority: true });
+    }
+  }, [selectedWord?.word, accent]);
 
   const loadCoach = useCallback(
     async (wordId, engine = coachEngine) => {

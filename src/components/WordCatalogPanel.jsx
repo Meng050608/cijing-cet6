@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   addWordToStudyPlan,
+  fetchWordDetail,
   fetchWords,
   isBrowserStandaloneMode,
   submitWordReview,
@@ -12,6 +13,8 @@ import {
   hasBuiltInWordAudio,
   hasNativeEnglishTTS,
   highlightWordParts,
+  preloadWordAudio,
+  preloadWordAudioBatch,
   speakText,
 } from '../utils/speech.js';
 
@@ -29,7 +32,6 @@ const STATUS_FILTERS = [
 
 export default function WordCatalogPanel({
   accent,
-  wordBook = 'full',
   onToggleAccent,
   onReviewSuccess,
   onSpeechUnsupported,
@@ -38,12 +40,12 @@ export default function WordCatalogPanel({
   const [totalFiltered, setTotalFiltered] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [bookFilter, setBookFilter] = useState(wordBook === 'core' ? 'core' : 'full');
   const [topics, setTopics] = useState(['全部']);
   const [selectedTopic, setSelectedTopic] = useState('全部');
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [activeId, setActiveId] = useState(null);
+  const [loadingDetailId, setLoadingDetailId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -56,7 +58,6 @@ export default function WordCatalogPanel({
     nextSearch = search,
     nextTopic = selectedTopic,
     nextStatus = statusFilter,
-    nextBook = bookFilter,
     { append = false, offset = 0 } = {}
   ) {
     if (append) {
@@ -70,7 +71,6 @@ export default function WordCatalogPanel({
         search: nextSearch,
         topic: nextTopic,
         status: nextStatus,
-        book: nextBook,
         limit: PAGE_SIZE,
         offset,
       });
@@ -87,6 +87,10 @@ export default function WordCatalogPanel({
         setWords(fetched);
         if (fetched.length) {
           setActiveId((prev) => (fetched.some((w) => w.id === prev) ? prev : fetched[0].id));
+          preloadWordAudioBatch(
+            fetched.slice(0, 4).map((w) => w.word),
+            accent
+          );
         } else {
           setActiveId(null);
         }
@@ -100,12 +104,39 @@ export default function WordCatalogPanel({
   }
 
   useEffect(() => {
-    const targetBook = wordBook === 'core' ? 'core' : 'full';
-    setBookFilter(targetBook);
-    loadWords('', '全部', 'all', targetBook);
-  }, [wordBook]);
+    loadWords('', '全部', 'all');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeWord = words.find((item) => item.id === activeId) || words[0] || null;
+
+  // 选中词条立刻预热原生 MP3 到内存 Blob 池，点击发音 0ms 秒响
+  useEffect(() => {
+    if (activeWord?.word) {
+      preloadWordAudio(activeWord.word, accent, { highPriority: true });
+    }
+  }, [activeWord?.word, accent]);
+
+  // 按需水合单分片（~16 KB）语境例句与易混词详情
+  useEffect(() => {
+    if (!activeWord || activeWord.detailLoaded !== false) return;
+    let cancelled = false;
+    setLoadingDetailId(activeWord.id);
+    fetchWordDetail(activeWord.id)
+      .then((res) => {
+        if (cancelled || !res?.word) return;
+        setWords((prev) => prev.map((w) => (w.id === res.word.id ? res.word : w)));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingDetailId((prev) => (prev === activeWord.id ? null : prev));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWord?.id, activeWord?.detailLoaded]);
 
   async function handleQuickReview(rating) {
     if (!activeWord || submitting) return;
@@ -130,7 +161,7 @@ export default function WordCatalogPanel({
 
   function handleSearchSubmit(event) {
     event.preventDefault();
-    loadWords(search, selectedTopic, statusFilter, bookFilter);
+    loadWords(search, selectedTopic, statusFilter);
   }
 
   return (
@@ -141,7 +172,7 @@ export default function WordCatalogPanel({
             type="text"
             className="text-input"
             maxLength={50}
-            placeholder="搜索完整六级大纲（英文单词或中文释义）..."
+            placeholder="搜索六级大纲词库（英文单词或中文释义）..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -154,7 +185,7 @@ export default function WordCatalogPanel({
               className="btn btn--ghost"
               onClick={() => {
                 setSearch('');
-                loadWords('', selectedTopic, statusFilter, bookFilter);
+                loadWords('', selectedTopic, statusFilter);
               }}
             >
               清空
@@ -163,29 +194,6 @@ export default function WordCatalogPanel({
         </form>
 
         <div className="filter-groups">
-          <div className="topic-row" role="tablist" aria-label="词书层级切换">
-            <button
-              type="button"
-              className={`chip ${bookFilter === 'full' ? 'chip--active' : ''}`}
-              onClick={() => {
-                setBookFilter('full');
-                loadWords(search, selectedTopic, statusFilter, 'full');
-              }}
-            >
-              完整六级大纲
-            </button>
-            <button
-              type="button"
-              className={`chip ${bookFilter === 'core' ? 'chip--active' : ''}`}
-              onClick={() => {
-                setBookFilter('core');
-                loadWords(search, selectedTopic, statusFilter, 'core');
-              }}
-            >
-              高频精讲核心包 (60)
-            </button>
-          </div>
-
           <div className="topic-row" role="tablist" aria-label="六级话题筛选">
             {topics.map((topic) => (
               <button
@@ -194,7 +202,7 @@ export default function WordCatalogPanel({
                 className={`chip ${selectedTopic === topic ? 'chip--active' : ''}`}
                 onClick={() => {
                   setSelectedTopic(topic);
-                  loadWords(search, topic, statusFilter, bookFilter);
+                  loadWords(search, topic, statusFilter);
                 }}
               >
                 {topic}
@@ -210,7 +218,7 @@ export default function WordCatalogPanel({
                 className={`chip chip--soft ${statusFilter === st.key ? 'chip--active-amber' : ''}`}
                 onClick={() => {
                   setStatusFilter(st.key);
-                  loadWords(search, selectedTopic, st.key, bookFilter);
+                  loadWords(search, selectedTopic, st.key);
                 }}
               >
                 {st.label}
@@ -239,7 +247,7 @@ export default function WordCatalogPanel({
           <button
             type="button"
             className="btn btn--primary"
-            onClick={() => loadWords(search, selectedTopic, statusFilter, bookFilter)}
+            onClick={() => loadWords(search, selectedTopic, statusFilter)}
           >
             重新加载
           </button>
@@ -247,7 +255,7 @@ export default function WordCatalogPanel({
       ) : words.length === 0 ? (
         <div className="state-card">
           <h3>没有找到符合筛选条件的单词</h3>
-          <p>可以清空关键词，或切回“完整六级大纲”与“全部状态”浏览全部词条。</p>
+          <p>可以清空关键词，或切回“全部”话题与“全部状态”浏览全部大纲词条。</p>
           <button
             type="button"
             className="btn btn--ghost"
@@ -255,8 +263,7 @@ export default function WordCatalogPanel({
               setSearch('');
               setSelectedTopic('全部');
               setStatusFilter('all');
-              setBookFilter('full');
-              loadWords('', '全部', 'all', 'full');
+              loadWords('', '全部', 'all');
             }}
           >
             重置筛选条件
@@ -281,6 +288,7 @@ export default function WordCatalogPanel({
                     <button
                       type="button"
                       className={`word-row ${activeWord?.id === item.id ? 'word-row--active' : ''}`}
+                      onMouseEnter={() => preloadWordAudio(item.word, accent)}
                       onClick={() => {
                         setActiveId(item.id);
                         setFeedback('');
@@ -290,7 +298,6 @@ export default function WordCatalogPanel({
                         <div className="word-row__title">
                           <strong>{item.word}</strong>
                           <span className="tag-mini">{item.pos}</span>
-                          {item.isCore ? <span className="tag-mini">精讲</span> : null}
                           {item.progress?.isDue ? <span className="due-dot" title="已到期需复习" /> : null}
                         </div>
                         <p className="word-row__meaning">{item.meaningZh}</p>
@@ -311,7 +318,7 @@ export default function WordCatalogPanel({
                   className="btn btn--subtle btn--sm"
                   disabled={loadingMore}
                   onClick={() =>
-                    loadWords(search, selectedTopic, statusFilter, bookFilter, {
+                    loadWords(search, selectedTopic, statusFilter, {
                       append: true,
                       offset: words.length,
                     })
@@ -441,7 +448,7 @@ export default function WordCatalogPanel({
               <div className="info-block">
                 <div className="info-block__head">
                   <h3>六级语境例句</h3>
-                  {nativeTtsReady ? (
+                  {nativeTtsReady && activeWord.exampleEn ? (
                     <button
                       type="button"
                       className="btn btn--ghost btn--sm"
@@ -455,18 +462,24 @@ export default function WordCatalogPanel({
                     </button>
                   ) : null}
                 </div>
-                <p className="example-en">
-                  {highlightWordParts(activeWord.exampleEn, activeWord.word).map((part) =>
-                    part.match ? (
-                      <mark key={part.key} className="word-highlight">
-                        {part.text}
-                      </mark>
-                    ) : (
-                      <React.Fragment key={part.key}>{part.text}</React.Fragment>
-                    )
-                  )}
-                </p>
-                <p className="example-zh">{activeWord.exampleZh}</p>
+                {loadingDetailId === activeWord.id && !activeWord.exampleEn ? (
+                  <p className="muted-text">正在加载语境例句...</p>
+                ) : (
+                  <>
+                    <p className="example-en">
+                      {highlightWordParts(activeWord.exampleEn, activeWord.word).map((part) =>
+                        part.match ? (
+                          <mark key={part.key} className="word-highlight">
+                            {part.text}
+                          </mark>
+                        ) : (
+                          <React.Fragment key={part.key}>{part.text}</React.Fragment>
+                        )
+                      )}
+                    </p>
+                    <p className="example-zh">{activeWord.exampleZh}</p>
+                  </>
+                )}
               </div>
 
               {activeWord.confusable?.length ? (

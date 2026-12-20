@@ -563,7 +563,7 @@ const TOOL_DEFINITIONS = [
 const server = new Server(
   {
     name: 'cijing-cet6-mcp',
-    version: '2.1.0',
+    version: '2.2.0',
   },
   {
     capabilities: {
@@ -630,7 +630,7 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => ({
     {
       uri: 'cijing://words/catalog',
       name: '词境 CET-6 完整六级大纲词库索引',
-      description: '完整六级大纲词库（含 60 词高频精讲核心包与完整六级大纲词条）及其当前掌握状态与熟练度',
+      description: '完整六级大纲词库（2,947 词统一大纲与自选生词）及其当前掌握状态与熟练度',
       mimeType: 'application/json',
     },
   ],

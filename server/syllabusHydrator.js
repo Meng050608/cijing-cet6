@@ -1,4 +1,4 @@
-// 将紧凑元组格式的 2,887 词六级大纲水合为标准词条对象（供 Node SQLite 端与浏览器异步分包端共同复用）
+// 六级大纲二级词库水合器：支持「超轻全量目录索引」秒级建表 + 「12 分片语境详情」按需水合
 export function buildBlankSentence(exampleEn, targetWord) {
   const sentence = String(exampleEn || '').trim();
   const word = String(targetWord || '').trim();
@@ -19,57 +19,99 @@ export function buildBlankSentence(exampleEn, targetWord) {
   return `${sentence} (____)`;
 }
 
-export function hydrateSyllabusRows(rows, topics, coreWords = []) {
-  const meaningByWord = new Map();
-  for (const item of coreWords) {
-    meaningByWord.set(item.word.toLowerCase(), `${item.pos} ${item.meaning_zh}`);
+export function buildMeaningByWordMap(indexRows) {
+  const map = new Map();
+  for (const row of indexRows) {
+    map.set(String(row[0]).toLowerCase(), `${row[3]} ${row[4]}`);
   }
-  for (const row of rows) {
-    meaningByWord.set(row[0].toLowerCase(), `${row[3]} ${row[4]}`);
-  }
+  return map;
+}
 
-  return rows.map((row) => {
-    const [word, us, uk, pos, meaningZh, topicIdx, exampleEn, exampleZh, isHighFreq, rootHint, confWords] = row;
+export function createIndexShellWords(indexRows, topics, cefrTags, bootWordMap = null) {
+  return indexRows.map((row, idx) => {
+    const id = idx + 1;
+    if (bootWordMap && bootWordMap.has(id)) {
+      return bootWordMap.get(id);
+    }
+    const [word, us, ukShort, pos, meaningZh, topicIdx, cefrIdx] = row;
     const topic = topics[topicIdx] || '学术与社会';
-    const blankSentence = buildBlankSentence(exampleEn, word);
-    const rootBreakdown = rootHint
-      ? `${rootHint} → ${meaningZh}`
-      : `词形结构：${word}（${pos}，${word.length} 字母），结合例句语境整体记忆`;
-    const mnemonic = rootHint
-      ? `结合词缀提示与「${topic}」真题风例句，抓住核心义「${meaningZh.split(/[；，]/)[0]}」`
-      : `置于「${topic}」语境中反复跟读例句，强化「${meaningZh.split(/[；，]/)[0]}」词义关联`;
-
-    const confusable = Array.isArray(confWords)
-      ? confWords
-          .map((cw) => {
-            const cwMeaning = meaningByWord.get(String(cw).toLowerCase());
-            if (!cwMeaning) return null;
-            return {
-              word: cw,
-              meaning: cwMeaning,
-              tip: `形近区分：${word}（${meaningZh.split(/[；，]/)[0]}）vs ${cw}（${cwMeaning.replace(/^[a-z]+\.\s*/i, '').split(/[；，]/)[0]}）`,
-            };
-          })
-          .filter(Boolean)
-      : [];
+    const cefrTag = cefrTags[cefrIdx] || '六级大纲';
+    const shortMeaning = String(meaningZh || '').split(/[；，]/)[0];
 
     return {
+      id,
       word,
       phonetic_us: us,
-      phonetic_uk: uk,
+      phonetic_uk: ukShort || us,
       pos,
       meaning_zh: meaningZh,
-      cefr_tag: isHighFreq ? '六级高频' : '六级大纲',
-      root_breakdown: rootBreakdown,
-      mnemonic,
-      example_en: exampleEn,
-      example_zh: exampleZh,
-      blank_sentence: blankSentence,
+      cefr_tag: cefrTag,
+      root_breakdown: `词形结构：${word}（${pos}，${word.length} 字母），结合例句语境整体记忆`,
+      mnemonic: `置于「${topic}」语境中反复跟读例句，强化「${shortMeaning}」词义关联`,
+      example_en: '',
+      example_zh: '',
+      blank_sentence: '',
       scene_key: 'syllabus_context',
       scene_caption: `${topic} · 六级大纲语境词卡`,
-      confusable,
+      confusable: [],
+      confusable_json: '[]',
       topic,
-      is_core: 0,
+      is_core: id <= 60 ? 1 : 0,
+      is_custom: 0,
+      detail_loaded: false,
     };
   });
+}
+
+export function applyShardDetails(wordsArray, shardIdx, shardRows, shardSize, meaningByWord) {
+  const startIdx = shardIdx * shardSize;
+  for (let i = 0; i < shardRows.length; i += 1) {
+    const target = wordsArray[startIdx + i];
+    const tuple = shardRows[i];
+    if (!target || !tuple) continue;
+
+    if (tuple.length === 6) {
+      const [exampleEn, exampleZh, rootBreakdown, mnemonic, confusableObjs, blankSentence] = tuple;
+      const confusable = Array.isArray(confusableObjs) ? confusableObjs : [];
+      target.example_en = exampleEn;
+      target.example_zh = exampleZh;
+      target.root_breakdown = rootBreakdown;
+      target.mnemonic = mnemonic;
+      target.blank_sentence = blankSentence || buildBlankSentence(exampleEn, target.word);
+      target.confusable = confusable;
+      target.confusable_json = JSON.stringify(confusable);
+      target.detail_loaded = true;
+    } else {
+      const [exampleEn, exampleZh, rootHint, confWords] = tuple;
+      const shortMeaning = String(target.meaning_zh || '').split(/[；，]/)[0];
+      target.example_en = exampleEn;
+      target.example_zh = exampleZh;
+      target.blank_sentence = buildBlankSentence(exampleEn, target.word);
+      target.root_breakdown = rootHint
+        ? `${rootHint} → ${target.meaning_zh}`
+        : `词形结构：${target.word}（${target.pos}，${target.word.length} 字母），结合例句语境整体记忆`;
+      target.mnemonic = rootHint
+        ? `结合词缀提示与「${target.topic}」真题风例句，抓住核心义「${shortMeaning}」`
+        : `置于「${target.topic}」语境中反复跟读例句，强化「${shortMeaning}」词义关联`;
+      const confusable =
+        Array.isArray(confWords) && meaningByWord
+          ? confWords
+              .map((cw) => {
+                const cwMeaning = meaningByWord.get(String(cw).toLowerCase());
+                if (!cwMeaning) return null;
+                return {
+                  word: cw,
+                  meaning: cwMeaning,
+                  tip: `形近区分：${target.word}（${shortMeaning}）vs ${cw}（${cwMeaning
+                    .replace(/^[a-z./]+\s*/i, '')
+                    .split(/[；，]/)[0]}）`,
+                };
+              })
+              .filter(Boolean)
+          : [];
+      target.confusable = confusable;
+      target.confusable_json = JSON.stringify(confusable);
+      target.detail_loaded = true;
+    }
+  }
 }

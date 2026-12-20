@@ -88,7 +88,12 @@ export const WORD_SYLLABLES = {
 const BUILTIN_UK_AUDIO_WORDS = new Set(Object.keys(WORD_SYLLABLES));
 
 let activeAudio = null;
-const audioPreloadCache = new Map();
+const audioBlobUrlCache = new Map();
+const audioFetchInFlight = new Set();
+const audioPreloadQueue = [];
+let activePreloadFetches = 0;
+const MAX_CONCURRENT_AUDIO_PRELOAD = 3;
+const MAX_AUDIO_BLOB_CACHE_SIZE = 160;
 
 export function getWordSyllables(word) {
   if (!word) return '';
@@ -162,34 +167,115 @@ export function hasNativeEnglishTTS() {
   return voices.some((v) => /^en([-_]|$)/i.test(v.lang || ''));
 }
 
+function getAudioDir(slug, accent = 'us') {
+  return accent === 'uk' && BUILTIN_UK_AUDIO_WORDS.has(slug) ? 'uk' : 'us';
+}
+
 function resolveWordAudioSrc(slug, accent = 'us') {
   if (typeof window !== 'undefined' && window.__CIJING_OFFLINE_AUDIO__?.[slug]) {
     return `data:audio/mpeg;base64,${window.__CIJING_OFFLINE_AUDIO__[slug]}`;
   }
-  // 84 词核心/超纲词支持美/英双口音原生 MP3；2,887 词大纲词统一走同源高清美音 MP3（确保任意切换都不失效）
-  const dir = accent === 'uk' && BUILTIN_UK_AUDIO_WORDS.has(slug) ? 'uk' : 'us';
+  const dir = getAudioDir(slug, accent);
   return `./audio/${dir}/${slug}.mp3`;
 }
 
-export function preloadWordAudio(word, accent = 'us') {
-  if (typeof window === 'undefined' || typeof Audio === 'undefined' || !hasBuiltInWordAudio(word)) {
+function storeAudioBlobUrl(cacheKey, blobUrl) {
+  if (audioBlobUrlCache.has(cacheKey)) {
+    const prev = audioBlobUrlCache.get(cacheKey);
+    if (prev && prev !== blobUrl) {
+      try {
+        URL.revokeObjectURL(prev);
+      } catch {
+        // ignore
+      }
+    }
+    audioBlobUrlCache.delete(cacheKey);
+  } else if (audioBlobUrlCache.size >= MAX_AUDIO_BLOB_CACHE_SIZE) {
+    const oldestKey = audioBlobUrlCache.keys().next().value;
+    if (oldestKey) {
+      const oldestUrl = audioBlobUrlCache.get(oldestKey);
+      audioBlobUrlCache.delete(oldestKey);
+      if (oldestUrl) {
+        try {
+          URL.revokeObjectURL(oldestUrl);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+  audioBlobUrlCache.set(cacheKey, blobUrl);
+}
+
+function drainAudioPreloadQueue() {
+  if (typeof window === 'undefined' || typeof fetch !== 'function' || typeof URL?.createObjectURL !== 'function') {
+    audioPreloadQueue.length = 0;
+    return;
+  }
+  while (activePreloadFetches < MAX_CONCURRENT_AUDIO_PRELOAD && audioPreloadQueue.length > 0) {
+    const task = audioPreloadQueue.shift();
+    if (!task) break;
+    const { cacheKey, src } = task;
+    if (audioBlobUrlCache.has(cacheKey) || audioFetchInFlight.has(cacheKey)) {
+      continue;
+    }
+    audioFetchInFlight.add(cacheKey);
+    activePreloadFetches += 1;
+
+    fetch(src, { cache: 'force-cache' })
+      .then((res) => {
+        if (!res.ok) return null;
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('text/html')) return null;
+        return res.blob();
+      })
+      .then((blob) => {
+        if (blob && blob.size > 200) {
+          const blobUrl = URL.createObjectURL(blob);
+          storeAudioBlobUrl(cacheKey, blobUrl);
+        }
+      })
+      .catch(() => {
+        // 弱网静默忽略，点击时仍会自动直连或降级
+      })
+      .finally(() => {
+        audioFetchInFlight.delete(cacheKey);
+        activePreloadFetches = Math.max(0, activePreloadFetches - 1);
+        drainAudioPreloadQueue();
+      });
+  }
+}
+
+export function preloadWordAudio(word, accent = 'us', { highPriority = false } = {}) {
+  if (
+    typeof window === 'undefined' ||
+    window.location?.protocol === 'file:' ||
+    !hasBuiltInWordAudio(word)
+  ) {
     return;
   }
   const slug = String(word).trim().toLowerCase();
-  const dir = accent === 'uk' && BUILTIN_UK_AUDIO_WORDS.has(slug) ? 'uk' : 'us';
+  if (window.__CIJING_OFFLINE_AUDIO__?.[slug]) return;
+
+  const dir = getAudioDir(slug, accent);
   const cacheKey = `${dir}:${slug}`;
-  if (audioPreloadCache.has(cacheKey)) return;
-  try {
-    const audio = new Audio(resolveWordAudioSrc(slug, accent));
-    audio.preload = 'auto';
-    if (audioPreloadCache.size > 40) {
-      const oldest = audioPreloadCache.keys().next().value;
-      if (oldest) audioPreloadCache.delete(oldest);
-    }
-    audioPreloadCache.set(cacheKey, audio);
-  } catch {
-    // 忽略预加载异常
+  if (audioBlobUrlCache.has(cacheKey) || audioFetchInFlight.has(cacheKey)) return;
+  if (audioPreloadQueue.some((item) => item.cacheKey === cacheKey)) return;
+
+  const entry = { cacheKey, src: `./audio/${dir}/${slug}.mp3` };
+  if (highPriority) {
+    audioPreloadQueue.unshift(entry);
+  } else {
+    audioPreloadQueue.push(entry);
   }
+  drainAudioPreloadQueue();
+}
+
+export function preloadWordAudioBatch(words = [], accent = 'us') {
+  if (!Array.isArray(words) || words.length === 0) return;
+  words.forEach((w, idx) => {
+    if (w) preloadWordAudio(w, accent, { highPriority: idx === 0 });
+  });
 }
 
 export function stopSpeaking() {
@@ -310,6 +396,20 @@ export function speakText(text, accent = 'us', rateOrOptions = 0.92) {
       return playAudioUrl(resolveWordAudioSrc(slug, accent), { onStart, onEnd, onError });
     }
     if (!isOfflineFile) {
+      const dir = getAudioDir(slug, accent);
+      const cacheKey = `${dir}:${slug}`;
+      const cachedBlobUrl = audioBlobUrlCache.get(cacheKey);
+      if (cachedBlobUrl) {
+        // 命中内存 Blob 对象池：0ms 零网络延迟同步秒播！
+        return playAudioUrl(cachedBlobUrl, {
+          onStart,
+          onEnd,
+          onError,
+          onFallback: () => speakViaBrowserTTS(trimmed, accent, rate, { onStart, onEnd, onError }),
+        });
+      }
+      // 首次冷点击未完成预热：手势栈内同步直连播放，同时高优写入内存 Blob 池供二次重播 0ms 直出
+      preloadWordAudio(slug, accent, { highPriority: true });
       return playAudioUrl(resolveWordAudioSrc(slug, accent), {
         onStart,
         onEnd,

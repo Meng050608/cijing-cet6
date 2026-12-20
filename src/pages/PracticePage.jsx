@@ -12,6 +12,8 @@ import {
   STATUS_META,
   formatShortTime,
   hasNativeEnglishTTS,
+  preloadWordAudio,
+  preloadWordAudioBatch,
   speakText,
   stopSpeaking,
   tokenizePassageWithWords,
@@ -524,6 +526,21 @@ export default function PracticePage({
       currentPassage.words[0]
     );
   }, [currentPassage, activeInspectWordId]);
+
+  useEffect(() => {
+    if (currentPassage?.words?.length) {
+      preloadWordAudioBatch(
+        currentPassage.words.map((w) => w.word),
+        accent
+      );
+    }
+  }, [currentPassage, accent]);
+
+  useEffect(() => {
+    if (activeInspectWord?.word) {
+      preloadWordAudio(activeInspectWord.word, accent, { highPriority: true });
+    }
+  }, [activeInspectWord?.word, accent]);
 
   const passageParagraphs = useMemo(() => {
     if (!currentPassage?.passageEn) return [];

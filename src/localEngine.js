@@ -1,14 +1,23 @@
 /**
- * 词境 CET-6 · 浏览器独立运行引擎（在线体验版 / 离线单文件体验版专用）
+ * 词境 CET-6 · 浏览器二级分片极速引擎（在线体验版 / 离线单文件体验版专用）
  *
- * 设计亮点：
- * 1. 首屏仅同步打包 60 词高频精讲核心包（~80 KB gzip 秒开），2,887 词完整六级大纲异步分包后台水合；
- * 2. 采用稀疏 progressById 存储，2,900+ 词库下 localStorage 依然极小极快，各设备访问互不串库；
- * 3. 在本地运行 npm run dev / npm start 时仍自动连接真实 Express + SQLite + MCP 后端。
+ * 性能架构（v2.2）：
+ * 1. 首屏仅同步挂载 30 词引导包（~11 KB gzip，0ms 秒出首轮学习队列，不抢占音频带宽）；
+ * 2. Tier-1 超轻全量索引（2,947 词仅词头/音标/释义/话题，~75 KB gzip）空闲加载，点「词库」毫秒级秒开；
+ * 3. Tier-2 语境详情 12 分片（每片 ~16 KB gzip）仅在背到、查到或点看具体某词时按需精准水合；
+ * 4. 稀疏 progressById O(已学词) 实时聚合，各设备独立 localStorage 互不串库。
  */
-import { CORE_SEED_WORDS, CORE_WORD_COUNT, FULL_SYLLABUS_COUNT } from '../server/coreSeedWords.js';
-import { hydrateSyllabusRows } from '../server/syllabusHydrator.js';
-import { EXTENDED_DICT_WORDS } from '../server/vocab/extendedDict.js';
+import {
+  BOOT_WORD_COUNT,
+  CET6_BOOT_WORDS,
+  FULL_SYLLABUS_COUNT,
+  SHARD_SIZE,
+} from '../server/vocab/cet6BootWords.js';
+import {
+  applyShardDetails,
+  buildMeaningByWordMap,
+  createIndexShellWords,
+} from '../server/syllabusHydrator.js';
 import {
   VALID_RATINGS,
   computeSm2Review,
@@ -16,9 +25,9 @@ import {
   formatLocalDateTime,
   previewSm2Options,
 } from '../server/sm2.js';
-import { PASSAGE_THEMES, generateMicroPassage } from '../server/passageEngine.js';
 
 const STORAGE_KEY = 'cijing_cet6_browser_store_v1';
+const CUSTOM_ID_BASE = 100001;
 const ALLOWED_TOPICS = [
   '心理与生活',
   '校园与规划',
@@ -28,75 +37,171 @@ const ALLOWED_TOPICS = [
   '经济与管理',
 ];
 
-const CORE_WORDS = CORE_SEED_WORDS.map((item, idx) => ({
-  id: idx + 1,
+const SHARD_LOADERS = [
+  () => import('../server/vocab/shards/cet6Detail_0.js'),
+  () => import('../server/vocab/shards/cet6Detail_1.js'),
+  () => import('../server/vocab/shards/cet6Detail_2.js'),
+  () => import('../server/vocab/shards/cet6Detail_3.js'),
+  () => import('../server/vocab/shards/cet6Detail_4.js'),
+  () => import('../server/vocab/shards/cet6Detail_5.js'),
+  () => import('../server/vocab/shards/cet6Detail_6.js'),
+  () => import('../server/vocab/shards/cet6Detail_7.js'),
+  () => import('../server/vocab/shards/cet6Detail_8.js'),
+  () => import('../server/vocab/shards/cet6Detail_9.js'),
+  () => import('../server/vocab/shards/cet6Detail_10.js'),
+  () => import('../server/vocab/shards/cet6Detail_11.js'),
+];
+
+const BOOT_WORDS = CET6_BOOT_WORDS.map((item) => ({
   ...item,
-  is_core: 1,
-  is_custom: 0,
   confusable: Array.isArray(item.confusable) ? item.confusable : [],
   confusable_json: JSON.stringify(item.confusable || []),
+  detail_loaded: true,
 }));
 
-let WORDS = [...CORE_WORDS];
+let WORDS = [...BOOT_WORDS];
 let WORD_BY_ID = new Map(WORDS.map((w) => [w.id, w]));
-let syllabusLoaded = false;
-let syllabusLoadPromise = null;
-const CUSTOM_ID_BASE = 100001;
+let meaningByWordMap = null;
+let indexLoaded = false;
+let indexLoadPromise = null;
+const loadedShards = new Set();
+const shardPromises = new Map();
 
-export function ensureSyllabusLoaded() {
-  if (syllabusLoaded) return Promise.resolve();
-  if (!syllabusLoadPromise) {
-    syllabusLoadPromise = import('../server/vocab/cet6SyllabusData.js')
+let extendedDictCache = null;
+let extendedDictPromise = null;
+let passageEngineCache = null;
+let passageEnginePromise = null;
+
+async function ensureExtendedDict() {
+  if (extendedDictCache) return extendedDictCache;
+  if (!extendedDictPromise) {
+    extendedDictPromise = import('../server/vocab/extendedDict.js')
       .then((mod) => {
-        const hydrated = hydrateSyllabusRows(
-          mod.CET6_SYLLABUS_ROWS,
+        extendedDictCache = mod.EXTENDED_DICT_WORDS || [];
+        return extendedDictCache;
+      })
+      .catch((err) => {
+        extendedDictPromise = null;
+        throw err;
+      });
+  }
+  return extendedDictPromise;
+}
+
+async function ensurePassageEngine() {
+  if (passageEngineCache) return passageEngineCache;
+  if (!passageEnginePromise) {
+    passageEnginePromise = import('../server/passageEngine.js')
+      .then((mod) => {
+        passageEngineCache = mod;
+        return mod;
+      })
+      .catch((err) => {
+        passageEnginePromise = null;
+        throw err;
+      });
+  }
+  return passageEnginePromise;
+}
+
+export function ensureIndexLoaded() {
+  if (indexLoaded) return Promise.resolve();
+  if (!indexLoadPromise) {
+    indexLoadPromise = import('../server/vocab/cet6IndexData.js')
+      .then((mod) => {
+        meaningByWordMap = buildMeaningByWordMap(mod.CET6_INDEX_ROWS);
+        const hydratedBootMap = new Map(
+          WORDS.filter((w) => w.detail_loaded).map((w) => [w.id, w])
+        );
+        WORDS = createIndexShellWords(
+          mod.CET6_INDEX_ROWS,
           mod.SYLLABUS_TOPICS,
-          CORE_SEED_WORDS
-        ).map((item, idx) => ({
-          id: CORE_WORDS.length + idx + 1,
-          ...item,
-          is_core: 0,
-          is_custom: 0,
-          confusable: Array.isArray(item.confusable) ? item.confusable : [],
-          confusable_json: JSON.stringify(item.confusable || []),
-        }));
-        WORDS = [...CORE_WORDS, ...hydrated];
+          mod.CEFR_TAGS,
+          hydratedBootMap
+        );
         WORD_BY_ID = new Map(WORDS.map((w) => [w.id, w]));
-        syllabusLoaded = true;
+        indexLoaded = true;
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
           window.dispatchEvent(new CustomEvent('cijing:syllabus-ready'));
         }
       })
-      .catch(() => {
-        syllabusLoadPromise = null;
+      .catch((err) => {
+        indexLoadPromise = null;
+        throw err;
       });
   }
-  return syllabusLoadPromise;
+  return indexLoadPromise;
 }
 
-// 首屏渲染后自动在浏览器空闲时静默预载完整 2,887 词大纲分包，绝不阻塞首屏打开速度
-if (typeof window !== 'undefined') {
-  const scheduleBgLoad = () => {
-    ensureSyllabusLoaded();
-  };
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(scheduleBgLoad, { timeout: 1200 });
-  } else {
-    setTimeout(scheduleBgLoad, 150);
+// 兼容旧测试入口命名
+export function ensureSyllabusLoaded() {
+  return ensureIndexLoaded();
+}
+
+export async function ensureShardsForWordIds(wordIds = []) {
+  const builtinIds = [];
+  for (const rawId of wordIds) {
+    const num = Number(rawId);
+    if (Number.isInteger(num) && num >= 1 && num <= FULL_SYLLABUS_COUNT) {
+      const existing = WORD_BY_ID.get(num);
+      if (!existing || !existing.detail_loaded) {
+        builtinIds.push(num);
+      }
+    }
   }
+  if (builtinIds.length === 0) return;
+
+  await ensureIndexLoaded();
+
+  const neededShardIndices = new Set();
+  for (const id of builtinIds) {
+    const current = WORD_BY_ID.get(id);
+    if (!current || !current.detail_loaded) {
+      const shardIdx = Math.floor((id - 1) / SHARD_SIZE);
+      if (shardIdx >= 0 && shardIdx < SHARD_LOADERS.length && !loadedShards.has(shardIdx)) {
+        neededShardIndices.add(shardIdx);
+      }
+    }
+  }
+  if (neededShardIndices.size === 0) return;
+
+  await Promise.all(
+    [...neededShardIndices].map((shardIdx) => {
+      if (!shardPromises.has(shardIdx)) {
+        const p = SHARD_LOADERS[shardIdx]()
+          .then((mod) => {
+            applyShardDetails(
+              WORDS,
+              shardIdx,
+              mod.CET6_DETAIL_SHARD,
+              SHARD_SIZE,
+              meaningByWordMap
+            );
+            loadedShards.add(shardIdx);
+          })
+          .finally(() => {
+            shardPromises.delete(shardIdx);
+          });
+        shardPromises.set(shardIdx, p);
+      }
+      return shardPromises.get(shardIdx);
+    })
+  );
+}
+
+// 首屏渲染与前 5 词音频预热完成后，空闲静默加载 ~75 KB 超轻全量目录索引（不预拉任何语境详情分片，零带宽争抢）
+if (typeof window !== 'undefined') {
+  setTimeout(() => {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(() => ensureIndexLoaded().catch(() => {}), { timeout: 1500 });
+    } else {
+      ensureIndexLoaded().catch(() => {});
+    }
+  }, 550);
 }
 
 function getWordList(store) {
   const custom = Array.isArray(store.customWords) ? store.customWords : [];
-  return [...WORDS, ...custom];
-}
-
-function getActiveBookWordList(store, bookOverride = null) {
-  const book = bookOverride || (store.settings?.word_book === 'core' ? 'core' : 'full');
-  const custom = Array.isArray(store.customWords) ? store.customWords : [];
-  if (book === 'core') {
-    return [...CORE_WORDS, ...custom];
-  }
   return [...WORDS, ...custom];
 }
 
@@ -187,7 +292,6 @@ function loadStore() {
           }
         }
 
-        // 平滑迁移旧版 v1.x 中 id < 100001 的自选词，避免与新增 2,887 个大纲词 ID 冲突
         let nextCustomId = Math.max(CUSTOM_ID_BASE, Number(parsed.nextCustomWordId || CUSTOM_ID_BASE));
         const customWords = [];
         const idRemap = new Map();
@@ -196,13 +300,13 @@ function loadStore() {
           if (oldId < CUSTOM_ID_BASE) {
             const newId = nextCustomId++;
             idRemap.set(oldId, newId);
-            customWords.push({ ...cw, id: newId, is_core: 0, is_custom: 1 });
+            customWords.push({ ...cw, id: newId, is_core: 0, is_custom: 1, detail_loaded: true });
             if (sparseProgress[oldId]) {
               sparseProgress[newId] = sparseProgress[oldId];
               delete sparseProgress[oldId];
             }
           } else {
-            customWords.push({ ...cw, is_core: 0, is_custom: 1 });
+            customWords.push({ ...cw, is_core: 0, is_custom: 1, detail_loaded: true });
           }
         }
 
@@ -227,7 +331,7 @@ function loadStore() {
           progressById: sparseProgress,
           customWords,
           nextCustomWordId: nextCustomId,
-          settings: { ...base.settings, ...(parsed.settings || {}) },
+          settings: { ...base.settings, ...(parsed.settings || {}), word_book: 'full' },
           sessions,
           nextSessionId: Number(parsed.nextSessionId || 1),
         };
@@ -243,7 +347,6 @@ function loadStore() {
 }
 
 function saveStore(store) {
-  // 写入前剔除纯空初始态记录，保持 localStorage 轻量极速
   const compactProgress = {};
   for (const [k, v] of Object.entries(store.progressById || {})) {
     if (!isSparsePrunableProgress(v)) {
@@ -310,6 +413,7 @@ function mapWordDto(row, { now = new Date(), queueReason = null } = {}) {
     topic: row.topic,
     isCore: Boolean(row.is_core),
     isCustom: Boolean(row.is_custom),
+    detailLoaded: row.detail_loaded !== false,
     confusable: row.confusable || [],
     ...(queueReason ? { queueReason } : {}),
     progress: {
@@ -329,14 +433,16 @@ function mapWordDto(row, { now = new Date(), queueReason = null } = {}) {
   };
 }
 
+// O(已学词数) 零延迟统计汇总：即使在 2,947 词索引未完成加载前也能精准计算全库计数
 function getStatsSummary(store) {
   const now = new Date();
   const nowStr = formatLocalDateTime(now);
   const todayStr = formatLocalDate(now);
   const s = store.settings;
-  const wordBook = s.word_book === 'core' ? 'core' : 'full';
-  const bookWords = getActiveBookWordList(store, wordBook);
-  const allWords = getWordList(store);
+  const customWords = Array.isArray(store.customWords) ? store.customWords : [];
+  const customWordsCount = customWords.length;
+  const customIdSet = new Set(customWords.map((w) => Number(w.id)));
+  const totalWords = FULL_SYLLABUS_COUNT + customWordsCount;
 
   const counts = { new: 0, learning: 0, fuzzy: 0, mastered: 0 };
   let mistakeCount = 0;
@@ -344,51 +450,46 @@ function getStatsSummary(store) {
   let reviewedToday = 0;
   let dueCount = 0;
   let famSum = 0;
-
-  for (const w of bookWords) {
-    const p = store.progressById[w.id];
-    const st = p?.status || 'new';
-    if (st in counts) counts[st] += 1;
-    if (p) {
-      if (p.mistake_count > 0 || st === 'fuzzy') {
-        mistakeCount += 1;
-        if (st !== 'mastered') activeMistakeCount += 1;
-      }
-      if (st !== 'new' && p.next_review_at && p.next_review_at <= nowStr) {
-        dueCount += 1;
-      }
-      if (st !== 'new') {
-        famSum += Number(p.familiarity || 0);
-      }
-    }
-  }
-
   let pinnedPlanCount = 0;
-  for (const p of Object.values(store.progressById || {})) {
-    if (p?.last_reviewed_at && String(p.last_reviewed_at).slice(0, 10) === todayStr) {
+
+  for (const [idStr, p] of Object.entries(store.progressById || {})) {
+    if (!p) continue;
+    const id = Number(idStr);
+    const isValidWord = (id >= 1 && id <= FULL_SYLLABUS_COUNT) || customIdSet.has(id);
+    if (!isValidWord) continue;
+
+    if (p.last_reviewed_at && String(p.last_reviewed_at).slice(0, 10) === todayStr) {
       reviewedToday += 1;
     }
-    if (p?.pinned_at) {
+    if (p.pinned_at) {
       pinnedPlanCount += 1;
+    }
+
+    const st = p.status || 'new';
+    if (st !== 'new' && st in counts) {
+      counts[st] += 1;
+      famSum += Number(p.familiarity || 0);
+      if (p.next_review_at && p.next_review_at <= nowStr) {
+        dueCount += 1;
+      }
+    }
+    if (p.mistake_count > 0 || st === 'fuzzy') {
+      mistakeCount += 1;
+      if (st !== 'mastered') activeMistakeCount += 1;
     }
   }
 
-  const customWordsCount = Array.isArray(store.customWords) ? store.customWords.length : 0;
-  const fullCount = syllabusLoaded ? allWords.length : FULL_SYLLABUS_COUNT + customWordsCount;
-  const totalWords = wordBook === 'core' ? CORE_WORD_COUNT + customWordsCount : fullCount;
   const studiedWords = counts.learning + counts.fuzzy + counts.mastered;
-  if (!syllabusLoaded && wordBook === 'full') {
-    counts.new = Math.max(0, totalWords - studiedWords);
-  }
+  counts.new = Math.max(0, totalWords - studiedWords);
   const avgFamiliarity = studiedWords > 0 ? Math.round(famSum / studiedWords) : 0;
   const dailyGoal = Number(s.daily_goal || 10);
 
   return {
     totalWords,
-    coreWordsCount: CORE_WORD_COUNT,
-    fullSyllabusCount: fullCount,
-    syllabusLoaded,
-    wordBook,
+    coreWordsCount: 60,
+    fullSyllabusCount: totalWords,
+    syllabusLoaded: indexLoaded,
+    wordBook: 'full',
     studiedWords,
     ...counts,
     mistakeCount,
@@ -575,31 +676,12 @@ export async function handleBrowserApi(rawPath, options = {}) {
   const isOfflineFile =
     typeof window !== 'undefined' && window.location?.protocol === 'file:';
 
-  const hasNonCorePinned = Object.entries(store.progressById || {}).some(
-    ([k, v]) => Number(k) > CORE_WORD_COUNT && Number(k) < CUSTOM_ID_BASE && Boolean(v?.pinned_at)
-  );
-  // 首屏轻量接口（/api/health、/api/stats/summary、/api/words/queue）零等待直接秒返；
-  // 词库浏览、全库查词、看板分布、脱图实战与错词本按需等待异步 2,887 词大纲分包水合完成
-  const needsFullSyllabus =
-    (pathname === '/api/words/queue' && hasNonCorePinned) ||
-    pathname === '/api/words' ||
-    pathname === '/api/words/lookup' ||
-    pathname === '/api/words/plan' ||
-    pathname === '/api/stats/dashboard' ||
-    pathname.startsWith('/api/practice') ||
-    pathname.startsWith('/api/mistakes') ||
-    pathname.startsWith('/api/sessions') ||
-    /^\/api\/words\/(\d+)\//.test(pathname);
-  if (needsFullSyllabus && !syllabusLoaded) {
-    await ensureSyllabusLoaded();
-  }
-
-  // 1. /api/health
+  // 1. /api/health（0ms 同步秒返）
   if (method === 'GET' && pathname === '/api/health') {
     const summary = getStatsSummary(store);
     return {
       service: 'cijing-cet6-browser',
-      version: '2.1.0',
+      version: '2.2.0',
       runtimeMode: isOfflineFile ? 'offline_file' : 'browser_demo',
       sqliteReady: false,
       storageLabel: isOfflineFile ? '离线单文件独立存储' : '在线体验版 · 浏览器独立存储',
@@ -607,7 +689,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       totalWords: summary.totalWords,
       coreWordsCount: summary.coreWordsCount,
       fullSyllabusCount: summary.fullSyllabusCount,
-      wordBook: summary.wordBook,
+      wordBook: 'full',
       dueCount: summary.dueCount,
       reviewedToday: summary.reviewedToday,
       learnerName: summary.learnerName,
@@ -618,15 +700,16 @@ export async function handleBrowserApi(rawPath, options = {}) {
     };
   }
 
-  // 2. /api/stats/summary
+  // 2. /api/stats/summary（0ms 同步秒返）
   if (method === 'GET' && pathname === '/api/stats/summary') {
     return getStatsSummary(store);
   }
 
-  // 3. /api/stats/dashboard
+  // 3. /api/stats/dashboard（仅需轻量目录索引，无需任何语境例句分片！）
   if (method === 'GET' && pathname === '/api/stats/dashboard') {
+    await ensureIndexLoaded();
     const summary = getStatsSummary(store);
-    const rows = getActiveBookWordList(store, summary.wordBook).map((w) => getRow(store, w));
+    const rows = getAllRows(store);
     const topicOrder = [];
     const topicMap = new Map();
     for (const r of rows) {
@@ -738,7 +821,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         enabled: true,
         localOnly: true,
         serverName: 'cijing-cet6-mcp',
-        version: '2.1.0',
+        version: '2.2.0',
         entryFile: 'mcp/server.js',
         dbFile: '本地模式共享 data/cijing.db（当前为浏览器独立体验模式）',
         mcpSessionsCount: store.sessions.filter((s) => s.ai_source === 'mcp').length,
@@ -777,7 +860,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       learnerName: s.learner_name,
       dailyGoal: Number(s.daily_goal || 10),
       accent: s.accent || 'us',
-      wordBook: s.word_book === 'core' ? 'core' : 'full',
+      wordBook: 'full',
       aiMode: s.ai_mode || 'builtin',
       llmBaseUrl: s.llm_base_url || '',
       llmModel: s.llm_model || '',
@@ -796,15 +879,6 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const nextAccent = body.accent !== undefined ? String(body.accent) : cur.accent || 'us';
     if (!['us', 'uk'].includes(nextAccent)) {
       throw new Error('发音偏好仅支持美音（us）或英音（uk）');
-    }
-    const nextWordBook =
-      body.wordBook !== undefined
-        ? String(body.wordBook).trim()
-        : cur.word_book === 'core'
-          ? 'core'
-          : 'full';
-    if (!['full', 'core'].includes(nextWordBook)) {
-      throw new Error('词书仅支持 full（完整六级大纲）或 core（高频精讲核心包）');
     }
     let nextLearnerName = cur.learner_name || '六级备考同学';
     if (body.learnerName !== undefined) {
@@ -843,7 +917,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       learner_name: nextLearnerName,
       daily_goal: nextDailyGoal,
       accent: nextAccent,
-      word_book: nextWordBook,
+      word_book: 'full',
       ai_mode: nextAiMode,
       llm_base_url: nextBaseUrl,
       llm_model: nextModel,
@@ -856,7 +930,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       learnerName: nextLearnerName,
       dailyGoal: nextDailyGoal,
       accent: nextAccent,
-      wordBook: nextWordBook,
+      wordBook: 'full',
       aiMode: nextAiMode,
       llmBaseUrl: nextBaseUrl,
       llmModel: nextModel,
@@ -866,7 +940,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
     };
   }
 
-  // 5. GET /api/words/queue
+  // 5. GET /api/words/queue（首轮引导词 0ms 直出；跨分片词条仅拉取对应 16 KB 分片）
   if (method === 'GET' && pathname === '/api/words/queue') {
     const summary = getStatsSummary(store);
     const rawLimit = searchParams.get('limit');
@@ -878,12 +952,30 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const rawMode = String(searchParams.get('mode') || 'mixed').trim();
     const mode = ['mixed', 'plan', 'due', 'new', 'ahead'].includes(rawMode) ? rawMode : 'mixed';
 
-    const allRows = getAllRows(store);
-    const bookRows = getActiveBookWordList(store, summary.wordBook).map((w) => getRow(store, w));
-    const scopedAll = hasTopic ? allRows.filter((r) => r.topic === topic) : allRows;
-    const scoped = hasTopic ? bookRows.filter((r) => r.topic === topic) : bookRows;
+    const hasProgressBeyondBoot = Object.keys(store.progressById || {}).some((k) => {
+      const id = Number(k);
+      return id > BOOT_WORD_COUNT && id < CUSTOM_ID_BASE;
+    });
+    const unstudiedBootCount = BOOT_WORDS.filter((w) => {
+      const p = store.progressById[w.id];
+      return !p || !p.status || p.status === 'new';
+    }).length;
 
-    const pinnedAll = scopedAll
+    const needsFullIndexForQueue =
+      indexLoaded ||
+      hasTopic ||
+      mode !== 'mixed' ||
+      hasProgressBeyondBoot ||
+      unstudiedBootCount < limit;
+
+    if (needsFullIndexForQueue && !indexLoaded) {
+      await ensureIndexLoaded();
+    }
+
+    const allRows = getAllRows(store);
+    const scoped = hasTopic ? allRows.filter((r) => r.topic === topic) : allRows;
+
+    const pinnedAll = scoped
       .filter((r) => Boolean(r.pinned_at))
       .sort(
         (a, b) =>
@@ -903,7 +995,6 @@ export async function handleBrowserApi(rawPath, options = {}) {
       .sort(
         (a, b) =>
           Number(Boolean(b.is_custom)) - Number(Boolean(a.is_custom)) ||
-          Number(Boolean(b.is_core)) - Number(Boolean(a.is_core)) ||
           a.id - b.id
       );
     const aheadAll = scoped
@@ -915,15 +1006,15 @@ export async function handleBrowserApi(rawPath, options = {}) {
           a.id - b.id
       );
 
-    let items = [];
+    let pickedEntries = [];
     if (mode === 'plan') {
-      items = pinnedAll.slice(0, limit).map((r) => mapWordDto(r, { now, queueReason: 'plan' }));
+      pickedEntries = pinnedAll.slice(0, limit).map((r) => ({ id: r.id, reason: 'plan' }));
     } else if (mode === 'due') {
-      items = dueAll.slice(0, limit).map((r) => mapWordDto(r, { now, queueReason: 'due' }));
+      pickedEntries = dueAll.slice(0, limit).map((r) => ({ id: r.id, reason: 'due' }));
     } else if (mode === 'new') {
-      items = newAll.slice(0, limit).map((r) => mapWordDto(r, { now, queueReason: 'new' }));
+      pickedEntries = newAll.slice(0, limit).map((r) => ({ id: r.id, reason: 'new' }));
     } else if (mode === 'ahead') {
-      items = aheadAll.slice(0, limit).map((r) => mapWordDto(r, { now, queueReason: 'ahead' }));
+      pickedEntries = aheadAll.slice(0, limit).map((r) => ({ id: r.id, reason: 'ahead' }));
     } else {
       const pinnedSlice = pinnedAll.slice(0, limit);
       const used = new Set(pinnedSlice.map((r) => r.id));
@@ -934,18 +1025,27 @@ export async function handleBrowserApi(rawPath, options = {}) {
       const newSlice = newAll
         .filter((r) => !used.has(r.id))
         .slice(0, Math.max(0, limit - pinnedSlice.length - dueSlice.length));
-      items = [
-        ...pinnedSlice.map((r) => mapWordDto(r, { now, queueReason: 'plan' })),
-        ...dueSlice.map((r) => mapWordDto(r, { now, queueReason: 'due' })),
-        ...newSlice.map((r) => mapWordDto(r, { now, queueReason: 'new' })),
+      pickedEntries = [
+        ...pinnedSlice.map((r) => ({ id: r.id, reason: 'plan' })),
+        ...dueSlice.map((r) => ({ id: r.id, reason: 'due' })),
+        ...newSlice.map((r) => ({ id: r.id, reason: 'new' })),
       ];
     }
+
+    await ensureShardsForWordIds(pickedEntries.map((e) => e.id));
+
+    const items = pickedEntries
+      .map((e) => {
+        const w = findWordById(store, e.id);
+        return w ? mapWordDto(getRow(store, w), { now, queueReason: e.reason }) : null;
+      })
+      .filter(Boolean);
 
     const upcoming = scoped
       .filter((r) => r.status !== 'new' && r.next_review_at && r.next_review_at > nowStr)
       .sort((a, b) => String(a.next_review_at).localeCompare(String(b.next_review_at)))[0];
 
-    const topics = [...new Set(getWordList(store).map((w) => w.topic))];
+    const totalNewCount = !indexLoaded && !hasTopic ? summary.new : newAll.length;
 
     return {
       mode,
@@ -953,17 +1053,17 @@ export async function handleBrowserApi(rawPath, options = {}) {
       limit,
       totalPinned: pinnedAll.length,
       totalDue: dueAll.length,
-      totalNew: newAll.length,
+      totalNew: totalNewCount,
       pinnedInQueue: items.filter((i) => i.queueReason === 'plan').length,
       dueInQueue: items.filter((i) => i.queueReason === 'due').length,
       newInQueue: items.filter((i) => i.queueReason === 'new').length,
       nextUpcomingReviewAt: upcoming?.next_review_at || null,
-      topics,
+      topics: ALLOWED_TOPICS,
       items,
       meta: {
         limit,
         mode,
-        wordBook: summary.wordBook,
+        wordBook: 'full',
         topic: hasTopic ? topic : '全部',
         dailyGoal: summary.dailyGoal,
         reviewedToday: summary.reviewedToday,
@@ -973,7 +1073,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         newInQueue: items.filter((i) => i.queueReason === 'new').length,
         totalPinned: pinnedAll.length,
         totalDue: dueAll.length,
-        totalNew: newAll.length,
+        totalNew: totalNewCount,
         nextUpcomingReviewAt: upcoming?.next_review_at || null,
       },
       summary,
@@ -985,6 +1085,11 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const rawQuery = String(searchParams.get('q') || '').trim();
     if (rawQuery.length > 50) throw new Error('查词输入请控制在 50 个字符以内');
 
+    const [, EXTENDED_DICT_WORDS] = await Promise.all([
+      ensureIndexLoaded(),
+      ensureExtendedDict(),
+    ]);
+
     const allLibraryRows = getAllRows(store).sort(
       (a, b) =>
         String(b.pinned_at || '').localeCompare(String(a.pinned_at || '')) ||
@@ -992,12 +1097,14 @@ export async function handleBrowserApi(rawPath, options = {}) {
         a.id - b.id
     );
     const existingWordSet = new Set(allLibraryRows.map((r) => r.word.toLowerCase()));
-    const myPlanWords = allLibraryRows
-      .filter((r) => Boolean(r.pinned_at) || Boolean(r.is_custom))
-      .map((r) => mapWordDto(r, { now }));
+    const myPlanRows = allLibraryRows.filter((r) => Boolean(r.pinned_at) || Boolean(r.is_custom));
 
     const kw = rawQuery.toLowerCase();
     if (!kw) {
+      await ensureShardsForWordIds(myPlanRows.map((r) => r.id));
+      const myPlanWords = myPlanRows.map((r) =>
+        mapWordDto(getRow(store, findWordById(store, r.id)), { now })
+      );
       return {
         query: '',
         inLibrary: [],
@@ -1012,7 +1119,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       };
     }
 
-    const inLibrary = allLibraryRows
+    const inLibraryRows = allLibraryRows
       .filter(
         (r) => r.word.toLowerCase().includes(kw) || r.meaning_zh.toLowerCase().includes(kw)
       )
@@ -1021,8 +1128,19 @@ export async function handleBrowserApi(rawPath, options = {}) {
         const bExact = b.word.toLowerCase() === kw ? 0 : b.word.toLowerCase().startsWith(kw) ? 1 : 2;
         return aExact - bExact || a.id - b.id;
       })
-      .slice(0, 12)
-      .map((r) => mapWordDto(r, { now }));
+      .slice(0, 12);
+
+    await ensureShardsForWordIds([
+      ...myPlanRows.map((r) => r.id),
+      ...inLibraryRows.map((r) => r.id),
+    ]);
+
+    const myPlanWords = myPlanRows.map((r) =>
+      mapWordDto(getRow(store, findWordById(store, r.id)), { now })
+    );
+    const inLibrary = inLibraryRows.map((r) =>
+      mapWordDto(getRow(store, findWordById(store, r.id)), { now })
+    );
 
     const extendedMatches = EXTENDED_DICT_WORDS.filter(
       (item) =>
@@ -1054,6 +1172,10 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
   // 5c. POST /api/words/plan
   if (method === 'POST' && pathname === '/api/words/plan') {
+    const [, EXTENDED_DICT_WORDS] = await Promise.all([
+      ensureIndexLoaded(),
+      ensureExtendedDict(),
+    ]);
     const rawWordId = body.wordId !== undefined ? Number(body.wordId) : null;
     const rawWord = String(body.word || '').trim().toLowerCase();
 
@@ -1065,8 +1187,10 @@ export async function handleBrowserApi(rawPath, options = {}) {
     }
 
     if (existingObj) {
-      const prev = getRow(store, existingObj);
-      store.progressById[existingObj.id] = {
+      await ensureShardsForWordIds([existingObj.id]);
+      const hydratedObj = findWordById(store, existingObj.id);
+      const prev = getRow(store, hydratedObj);
+      store.progressById[hydratedObj.id] = {
         status: prev.status,
         familiarity: prev.familiarity,
         review_count: prev.review_count,
@@ -1079,7 +1203,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
       };
       saveStore(store);
       return {
-        word: mapWordDto(getRow(store, existingObj), { now, queueReason: 'plan' }),
+        word: mapWordDto(getRow(store, hydratedObj), { now, queueReason: 'plan' }),
         addedNew: false,
         pinnedPriority: true,
         summary: getStatsSummary(store),
@@ -1100,6 +1224,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         id: newId,
         ...preset,
         is_custom: 1,
+        detail_loaded: true,
         confusable: Array.isArray(preset.confusable) ? preset.confusable : [],
         confusable_json: JSON.stringify(preset.confusable || []),
       };
@@ -1139,6 +1264,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         scene_caption: `${rawWord}：${meaningZh}`,
         topic,
         is_custom: 1,
+        detail_loaded: true,
         confusable: [],
         confusable_json: '[]',
       };
@@ -1170,6 +1296,9 @@ export async function handleBrowserApi(rawPath, options = {}) {
   const unplanMatch = pathname.match(/^\/api\/words\/(\d+)\/plan$/);
   if (method === 'DELETE' && unplanMatch) {
     const wordId = Number(unplanMatch[1]);
+    if (wordId > BOOT_WORD_COUNT && wordId <= FULL_SYLLABUS_COUNT) {
+      await ensureIndexLoaded();
+    }
     const existingObj = findWordById(store, wordId);
     if (!existingObj) throw new Error('未找到对应的单词记录');
     const removeCustom = searchParams.get('removeCustom') !== 'false' && Boolean(existingObj.is_custom);
@@ -1192,21 +1321,32 @@ export async function handleBrowserApi(rawPath, options = {}) {
     };
   }
 
-  // 6. GET /api/words（支持词书切换与分页懒加载）
+  // 6a. GET /api/words/:id（词库点选任意单词时按需加载单分片 ~16 KB 详情）
+  const wordDetailMatch = pathname.match(/^\/api\/words\/(\d+)$/);
+  if (method === 'GET' && wordDetailMatch) {
+    const wordId = Number(wordDetailMatch[1]);
+    await ensureShardsForWordIds([wordId]);
+    const wordObj = findWordById(store, wordId);
+    if (!wordObj) throw new Error('未找到对应的单词详情');
+    return {
+      word: mapWordDto(getRow(store, wordObj), { now }),
+    };
+  }
+
+  // 6b. GET /api/words（仅依赖 ~75 KB 超轻全量目录索引，点「词库」毫秒级秒开！）
   if (method === 'GET' && pathname === '/api/words') {
+    await ensureIndexLoaded();
     const search = String(searchParams.get('search') || '').trim();
     if (search.length > 50) throw new Error('检索关键词长度请控制在 50 个字符以内');
     const topic = String(searchParams.get('topic') || '').trim();
     const status = String(searchParams.get('status') || '').trim();
-    const rawBook = String(searchParams.get('book') || store.settings?.word_book || 'full').trim();
-    const activeBook = rawBook === 'core' ? 'core' : 'full';
     const rawLimit = searchParams.get('limit');
-    const limit = rawLimit ? Math.max(10, Math.min(200, Math.round(Number(rawLimit) || 60))) : 60;
+    const limit = rawLimit ? Math.max(10, Math.min(200, Math.round(Number(rawLimit) || 50))) : 50;
     const rawOffset = searchParams.get('offset');
     const offset = rawOffset ? Math.max(0, Math.round(Number(rawOffset) || 0)) : 0;
 
     const kw = search.toLowerCase();
-    const sourceList = getActiveBookWordList(store, activeBook);
+    const sourceList = getWordList(store);
     const filtered = [];
     for (const w of sourceList) {
       const r = getRow(store, w);
@@ -1228,15 +1368,20 @@ export async function handleBrowserApi(rawPath, options = {}) {
       filtered.push(r);
     }
 
+    // 统一按「计划置顶 → 自选生词 → A–Z 字母序」整齐排列，彻底消除 60 词与 2,887 词断层
     filtered.sort(
       (a, b) =>
         String(b.pinned_at || '').localeCompare(String(a.pinned_at || '')) ||
         Number(Boolean(b.is_custom)) - Number(Boolean(a.is_custom)) ||
-        Number(Boolean(b.is_core)) - Number(Boolean(a.is_core)) ||
+        a.word.toLowerCase().localeCompare(b.word.toLowerCase()) ||
         a.id - b.id
     );
 
     const sliced = filtered.slice(offset, offset + limit);
+    // 仅水合首屏默认选中的第 1 个词所在的单分片（其余词在用户点选时通过 /api/words/:id 毫秒级按需水合）
+    if (offset === 0 && sliced.length > 0) {
+      await ensureShardsForWordIds([sliced[0].id]);
+    }
 
     return {
       total: filtered.length,
@@ -1244,9 +1389,9 @@ export async function handleBrowserApi(rawPath, options = {}) {
       offset,
       limit,
       hasMore: offset + sliced.length < filtered.length,
-      activeBook,
+      activeBook: 'full',
       topics: ALLOWED_TOPICS,
-      items: sliced.map((r) => mapWordDto(r, { now })),
+      items: sliced.map((r) => mapWordDto(getRow(store, findWordById(store, r.id)), { now })),
     };
   }
 
@@ -1257,6 +1402,9 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const rating = String(body.rating || '').trim();
     if (!VALID_RATINGS.includes(rating)) {
       throw new Error('评分参数无效，仅支持 know / fuzzy / forget');
+    }
+    if (wordId > BOOT_WORD_COUNT && wordId <= FULL_SYLLABUS_COUNT) {
+      await ensureShardsForWordIds([wordId]);
     }
     const wordObj = findWordById(store, wordId);
     if (!wordObj) throw new Error('未找到对应的词条');
@@ -1300,6 +1448,9 @@ export async function handleBrowserApi(rawPath, options = {}) {
   const restoreMatch = pathname.match(/^\/api\/words\/(\d+)\/restore$/);
   if (method === 'POST' && restoreMatch) {
     const wordId = Number(restoreMatch[1]);
+    if (wordId > BOOT_WORD_COUNT && wordId <= FULL_SYLLABUS_COUNT) {
+      await ensureShardsForWordIds([wordId]);
+    }
     const wordObj = findWordById(store, wordId);
     if (!wordObj) throw new Error('未找到对应的词条');
     const snap = body.snapshot;
@@ -1326,6 +1477,10 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
   // 9. GET /api/practice/candidates
   if (method === 'GET' && pathname === '/api/practice/candidates') {
+    const [, passageMod] = await Promise.all([
+      ensureIndexLoaded(),
+      ensurePassageEngine(),
+    ]);
     const rawCount = searchParams.get('count');
     const count = rawCount ? Math.max(3, Math.min(15, Math.round(Number(rawCount) || 5))) : 5;
     const rawSource = String(searchParams.get('source') || 'studied').trim();
@@ -1334,12 +1489,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
     const hasTopic = Boolean(topic && topic !== '全部');
 
     const allRows = getAllRows(store);
-    const activeBook = store.settings?.word_book === 'core' ? 'core' : 'full';
-    const bookRows =
-      activeBook === 'core'
-        ? allRows.filter((w) => Boolean(w.is_core) || Boolean(w.is_custom) || Boolean(w.pinned_at))
-        : allRows;
-    const scoped = hasTopic ? bookRows.filter((w) => w.topic === topic) : bookRows;
+    const scoped = hasTopic ? allRows.filter((w) => w.topic === topic) : allRows;
     const seedOffset = Date.now() % 997;
 
     let primaryPool = [];
@@ -1374,7 +1524,16 @@ export async function handleBrowserApi(rawPath, options = {}) {
       picked.push(...extras);
     }
 
-    const questions = deterministicShuffle(picked, seedOffset + 29).map((row, idx) => ({
+    await ensureShardsForWordIds(picked.map((r) => r.id));
+
+    const hydratedPicked = picked
+      .map((r) => {
+        const w = findWordById(store, r.id);
+        return w ? getRow(store, w) : null;
+      })
+      .filter(Boolean);
+
+    const questions = deterministicShuffle(hydratedPicked, seedOffset + 29).map((row, idx) => ({
       index: idx + 1,
       wordId: row.id,
       pos: row.pos,
@@ -1386,12 +1545,12 @@ export async function handleBrowserApi(rawPath, options = {}) {
       options: buildChoiceOptions(row, allRows, seedOffset + idx),
     }));
 
-    const prioritizedPool = [...bookRows]
+    const prioritizedPool = [...allRows]
       .sort((a, b) => {
         const aPri =
-          a.pinned_at ? 0 : a.is_custom ? 1 : a.mistake_count > 0 || a.status === 'fuzzy' ? 2 : a.status !== 'new' ? 3 : a.is_core ? 4 : 5;
+          a.pinned_at ? 0 : a.is_custom ? 1 : a.mistake_count > 0 || a.status === 'fuzzy' ? 2 : a.status !== 'new' ? 3 : 4;
         const bPri =
-          b.pinned_at ? 0 : b.is_custom ? 1 : b.mistake_count > 0 || b.status === 'fuzzy' ? 2 : b.status !== 'new' ? 3 : b.is_core ? 4 : 5;
+          b.pinned_at ? 0 : b.is_custom ? 1 : b.mistake_count > 0 || b.status === 'fuzzy' ? 2 : b.status !== 'new' ? 3 : 4;
         if (aPri !== bPri) return aPri - bPri;
         return a.id - b.id;
       })
@@ -1417,17 +1576,20 @@ export async function handleBrowserApi(rawPath, options = {}) {
         familiarity: Number(w.familiarity || 0),
         mistakeCount: Number(w.mistake_count || 0),
       })),
-      themes: PASSAGE_THEMES,
+      themes: passageMod.PASSAGE_THEMES,
     };
   }
 
   // 10. POST /api/practice/quiz
   if (method === 'POST' && pathname === '/api/practice/quiz') {
+    await ensureIndexLoaded();
     const mode = body.mode === 'spell' ? 'spell' : 'choice';
     const rawAnswers = body.answers;
     if (!Array.isArray(rawAnswers) || rawAnswers.length === 0 || rawAnswers.length > 20) {
       throw new Error('提交的答卷题目数量需在 1 到 20 题之间');
     }
+
+    await ensureShardsForWordIds(rawAnswers.map((item) => Number(item?.wordId)));
 
     const topicLabel =
       String(body.topic || '').trim() && body.topic !== '全部'
@@ -1527,6 +1689,10 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
   // 11. POST /api/practice/passage
   if (method === 'POST' && pathname === '/api/practice/passage') {
+    const [, passageMod] = await Promise.all([
+      ensureIndexLoaded(),
+      ensurePassageEngine(),
+    ]);
     const uniqueIds = [
       ...new Set(
         (Array.isArray(body.wordIds) ? body.wordIds : [])
@@ -1537,12 +1703,13 @@ export async function handleBrowserApi(rawPath, options = {}) {
     if (uniqueIds.length < 3 || uniqueIds.length > 8) {
       throw new Error('请选择 3 到 8 个六级单词来生成串词微短文');
     }
+    await ensureShardsForWordIds(uniqueIds);
     const selectedWords = uniqueIds.map((id) => findWordById(store, id)).filter(Boolean);
     if (selectedWords.length !== uniqueIds.length) {
       throw new Error('所选单词中包含无效的词条 ID');
     }
 
-    const generated = await generateMicroPassage({
+    const generated = await passageMod.generateMicroPassage({
       words: selectedWords,
       theme: String(body.theme || 'auto').trim(),
       engine: body.engine,
@@ -1573,6 +1740,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
   // 12. GET /api/sessions & /api/practice/sessions
   if (method === 'GET' && (pathname === '/api/sessions' || pathname === '/api/practice/sessions')) {
+    await ensureIndexLoaded();
     const rawType = String(searchParams.get('type') || 'all').trim();
     const type = ['all', 'quiz', 'passage', 'mistake_retry'].includes(rawType) ? rawType : 'all';
     const rawLimit = searchParams.get('limit');
@@ -1591,6 +1759,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
   // 13. GET /api/mistakes
   if (method === 'GET' && pathname === '/api/mistakes') {
+    await ensureIndexLoaded();
     const scope = searchParams.get('scope') === 'all' ? 'all' : 'active';
     const sort = ['mistakes', 'familiarity', 'recent'].includes(String(searchParams.get('sort') || ''))
       ? String(searchParams.get('sort'))
@@ -1640,13 +1809,15 @@ export async function handleBrowserApi(rawPath, options = {}) {
         return b.mistake_count - a.mistake_count || a.familiarity - b.familiarity || a.id - b.id;
       });
 
+    await ensureShardsForWordIds(filtered.map((r) => r.id));
+
     return {
       scope,
       sort,
       topic: hasTopic ? topic : '全部',
       totalCount: filtered.length,
       counts: { activeTotal, conqueredTotal, totalMistakeHits },
-      items: filtered.map((r) => mapWordDto(r, { now })),
+      items: filtered.map((r) => mapWordDto(getRow(store, findWordById(store, r.id)), { now })),
       summary: getStatsSummary(store),
     };
   }
@@ -1655,6 +1826,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
   const coachMatch = pathname.match(/^\/api\/mistakes\/(\d+)\/coach$/);
   if (method === 'POST' && coachMatch) {
     const wordId = Number(coachMatch[1]);
+    await ensureShardsForWordIds([wordId]);
     const wordObj = findWordById(store, wordId);
     if (!wordObj) throw new Error('未找到对应的错词记录');
     const row = getRow(store, wordObj);
@@ -1674,6 +1846,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
   // 15. POST /api/mistakes/retry
   if (method === 'POST' && pathname === '/api/mistakes/retry') {
+    await ensureIndexLoaded();
     const rawResults = Array.isArray(body.results) ? body.results : [];
     if (rawResults.length === 0 || rawResults.length > 20) {
       throw new Error('重练提交需包含 1 到 20 条单词结果');

@@ -10,6 +10,7 @@ import {
   hasBuiltInWordAudio,
   hasNativeEnglishTTS,
   highlightWordParts,
+  preloadWordAudioBatch,
   speakText,
 } from '../utils/speech.js';
 
@@ -59,12 +60,18 @@ export default function WordLookupPanel({
     try {
       const data = await lookupDictionaryWords(q);
       setResult(data);
+      const hotWords = [
+        ...(data?.inLibrary || []).slice(0, 4).map((w) => w.word),
+        ...(data?.extendedMatches || []).slice(0, 3).map((w) => w.word),
+        ...(data?.myPlanWords || []).slice(0, 2).map((w) => w.word),
+      ];
+      preloadWordAudioBatch(hotWords, accent);
     } catch (err) {
       setError(err.message || '查词失败，请稍后重试');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [accent]);
 
   useEffect(() => {
     const timer = setTimeout(() => {

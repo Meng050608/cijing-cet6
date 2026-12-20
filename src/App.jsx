@@ -1,9 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { fetchHealth, fetchStatsSummary, isBrowserStandaloneMode } from './api.js';
 import LearnPage from './pages/LearnPage.jsx';
-import PracticePage from './pages/PracticePage.jsx';
-import MistakesPage from './pages/MistakesPage.jsx';
-import StatsPage from './pages/StatsPage.jsx';
+
+const loadPracticePage = () => import('./pages/PracticePage.jsx');
+const loadMistakesPage = () => import('./pages/MistakesPage.jsx');
+const loadStatsPage = () => import('./pages/StatsPage.jsx');
+
+const PracticePage = React.lazy(loadPracticePage);
+const MistakesPage = React.lazy(loadMistakesPage);
+const StatsPage = React.lazy(loadStatsPage);
+
+function preloadRouteChunk(routeKey) {
+  if (routeKey === 'practice') loadPracticePage().catch(() => {});
+  else if (routeKey === 'mistakes') loadMistakesPage().catch(() => {});
+  else if (routeKey === 'stats') loadStatsPage().catch(() => {});
+}
 
 const NAV_ITEMS = [
   { key: 'learn', label: '今日背词', shortLabel: '背词' },
@@ -148,6 +159,8 @@ export default function App() {
                 key={item.key}
                 type="button"
                 className={`nav-btn ${route === item.key ? 'nav-btn--active' : ''}`}
+                onMouseEnter={() => preloadRouteChunk(item.key)}
+                onFocus={() => preloadRouteChunk(item.key)}
                 onClick={() => navigate(item.key)}
               >
                 {item.label}
@@ -192,25 +205,36 @@ export default function App() {
             onSummaryUpdate={handleSummaryUpdate}
             onNavigate={navigate}
           />
-        ) : route === 'practice' ? (
-          <PracticePage
-            summary={summary}
-            seedWordIds={practiceSeedWordIds}
-            onSummaryUpdate={handleSummaryUpdate}
-            onNavigate={navigate}
-          />
-        ) : route === 'mistakes' ? (
-          <MistakesPage
-            summary={summary}
-            onSummaryUpdate={handleSummaryUpdate}
-            onNavigate={navigate}
-          />
         ) : (
-          <StatsPage
-            summary={summary}
-            onSummaryUpdate={handleSummaryUpdate}
-            onNavigate={navigate}
-          />
+          <Suspense
+            fallback={
+              <div className="state-card">
+                <div className="spinner" />
+                <p>正在加载页面...</p>
+              </div>
+            }
+          >
+            {route === 'practice' ? (
+              <PracticePage
+                summary={summary}
+                seedWordIds={practiceSeedWordIds}
+                onSummaryUpdate={handleSummaryUpdate}
+                onNavigate={navigate}
+              />
+            ) : route === 'mistakes' ? (
+              <MistakesPage
+                summary={summary}
+                onSummaryUpdate={handleSummaryUpdate}
+                onNavigate={navigate}
+              />
+            ) : (
+              <StatsPage
+                summary={summary}
+                onSummaryUpdate={handleSummaryUpdate}
+                onNavigate={navigate}
+              />
+            )}
+          </Suspense>
         )}
       </main>
 
@@ -221,6 +245,8 @@ export default function App() {
               key={item.key}
               type="button"
               className={`mobile-nav__btn ${route === item.key ? 'mobile-nav__btn--active' : ''}`}
+              onTouchStart={() => preloadRouteChunk(item.key)}
+              onMouseEnter={() => preloadRouteChunk(item.key)}
               onClick={() => navigate(item.key)}
             >
               <NavIcon name={item.key} />

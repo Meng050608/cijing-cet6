@@ -154,11 +154,7 @@ router.get('/practice/candidates', (req, res) => {
   const hasTopic = Boolean(topic && topic !== '全部');
 
   const allWords = loadAllWordsWithProgress();
-  const activeBook = getActiveWordBook();
-  const bookWords =
-    activeBook === 'core'
-      ? allWords.filter((w) => Boolean(w.is_core) || Boolean(w.is_custom) || Boolean(w.pinned_at))
-      : allWords;
+  const bookWords = allWords;
   const scopedWords = hasTopic ? bookWords.filter((w) => w.topic === topic) : bookWords;
 
   const seedOffset = Date.now() % 997;
@@ -211,13 +207,13 @@ router.get('/practice/candidates', (req, res) => {
     options: buildChoiceOptions(row, allWords, seedOffset + idx),
   }));
 
-  // 精选前端串词选词池（优先已置顶、自选、已学、错词与 60 词高频精讲核心包，避免渲染 2,900+ 芯片卡顿）
+  // 精选前端串词选词池（优先已置顶、自选、已学与错词，避免一次性渲染 2,900+ 词卡）
   const prioritizedPool = [...bookWords]
     .sort((a, b) => {
       const aPri =
-        a.pinned_at ? 0 : a.is_custom ? 1 : a.mistake_count > 0 || a.status === 'fuzzy' ? 2 : a.status !== 'new' ? 3 : a.is_core ? 4 : 5;
+        a.pinned_at ? 0 : a.is_custom ? 1 : a.mistake_count > 0 || a.status === 'fuzzy' ? 2 : a.status !== 'new' ? 3 : 4;
       const bPri =
-        b.pinned_at ? 0 : b.is_custom ? 1 : b.mistake_count > 0 || b.status === 'fuzzy' ? 2 : b.status !== 'new' ? 3 : b.is_core ? 4 : 5;
+        b.pinned_at ? 0 : b.is_custom ? 1 : b.mistake_count > 0 || b.status === 'fuzzy' ? 2 : b.status !== 'new' ? 3 : 4;
       if (aPri !== bPri) return aPri - bPri;
       return a.id - b.id;
     })
