@@ -1153,18 +1153,18 @@ export default function PracticePage({
               <div key={para.index} className="passage-paragraph">
                 <p className="passage-paragraph__en">
                   {para.tokens.map((tok, i) =>
-                    tok.matchedWord ? (
+                    tok.wordItem ? (
                       <button
                         key={`${para.index}-${i}`}
                         type="button"
                         className={`passage-word-token ${
-                          inspectSheetWordId === tok.matchedWord.id
+                          inspectSheetWordId === tok.wordItem.id
                             ? 'passage-word-token--active'
                             : ''
                         }`}
                         onClick={() => {
-                          setInspectSheetWordId(tok.matchedWord.id);
-                          speakText(tok.matchedWord.word, accent);
+                          setInspectSheetWordId(tok.wordItem.id);
+                          speakText(tok.wordItem.word, accent);
                         }}
                       >
                         {tok.text}
