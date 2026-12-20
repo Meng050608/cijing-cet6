@@ -1670,7 +1670,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         nextStatus: computed.status,
         familiarity: computed.familiarity,
         mistakeCount: computed.mistake_count,
-        nextReviewLabel: computed.meta.nextIntervalLabel,
+        nextReviewLabel: computed.meta.nextReviewLabel,
       });
     }
 
@@ -1908,7 +1908,7 @@ export async function handleBrowserApi(rawPath, options = {}) {
         nextStatus,
         familiarity: nextFamiliarity,
         mistakeCount: computed.mistake_count,
-        nextReviewLabel: computed.meta.nextIntervalLabel,
+        nextReviewLabel: computed.meta.nextReviewLabel,
       });
     }
 

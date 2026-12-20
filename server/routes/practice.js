@@ -383,7 +383,7 @@ router.post('/practice/quiz', (req, res) => {
         nextStatus: computed.status,
         familiarity: computed.familiarity,
         mistakeCount: computed.mistake_count,
-        nextReviewLabel: computed.meta.nextIntervalLabel,
+        nextReviewLabel: computed.meta.nextReviewLabel,
       });
     }
 

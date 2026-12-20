@@ -554,10 +554,11 @@ export default function LearnPage({
   const pinnedPreviewWords = useMemo(
     () =>
       queue
+        .slice(currentIndex)
         .filter((w) => w.queueReason === 'plan')
         .slice(0, 3)
         .map((w) => w.word),
-    [queue]
+    [queue, currentIndex]
   );
 
   const handlePlanUpdatedAndReload = useCallback(

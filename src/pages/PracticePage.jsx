@@ -382,6 +382,23 @@ export default function PracticePage({
     if (finalIds.length < 3 && wordPool.length > 0) {
       finalIds = pickDefaultPassageIds(wordPool, finalIds);
     }
+    if (quizReport?.results?.length) {
+      setExtraSelectedWords((prev) => {
+        const next = { ...prev };
+        for (const r of quizReport.results) {
+          if (r.wordId && !next[r.wordId]) {
+            next[r.wordId] = {
+              id: r.wordId,
+              word: r.word,
+              pos: r.pos || '',
+              meaningZh: r.meaningZh || '',
+              topic: r.topic || '',
+            };
+          }
+        }
+        return next;
+      });
+    }
     setSelectedWordIds(finalIds);
     setActiveTab('passage');
     setPassageError('');
@@ -564,7 +581,7 @@ export default function PracticePage({
 
   const studiedWords = summary?.studiedWords ?? 0;
   const totalWords = summary?.totalWords ?? 60;
-  const mistakeCount = summary?.mistakeCount ?? 0;
+  const mistakeCount = summary?.activeMistakeCount ?? summary?.mistakeCount ?? 0;
   const sessionsCount = summary?.sessionsCount ?? 0;
 
   return (
@@ -612,7 +629,7 @@ export default function PracticePage({
             className={`segmented-btn ${activeTab === 'quiz' ? 'segmented-btn--active' : ''}`}
             onClick={() => setActiveTab('quiz')}
           >
-            六级语境填空
+            语境填空
           </button>
           <button
             type="button"
@@ -621,7 +638,7 @@ export default function PracticePage({
             className={`segmented-btn ${activeTab === 'passage' ? 'segmented-btn--active' : ''}`}
             onClick={() => setActiveTab('passage')}
           >
-            AI 串词微短文
+            AI 串词
             {selectedWordIds.length > 0 ? (
               <span className="segmented-count">{selectedWordIds.length}</span>
             ) : null}

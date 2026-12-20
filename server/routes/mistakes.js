@@ -497,7 +497,7 @@ router.post('/retry', (req, res) => {
         nextStatus,
         familiarity: nextFamiliarity,
         mistakeCount: computed.mistake_count,
-        nextReviewLabel: computed.meta.nextIntervalLabel,
+        nextReviewLabel: computed.meta.nextReviewLabel,
       });
     }
 

@@ -657,7 +657,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
               <div className="card mistakes-list-card">
                 <div className="mistakes-list-head">
                   <strong>共 {items.length} 个词汇</strong>
-                  <span className="muted-text">点击右侧展开易混辨析</span>
+                  <span className="muted-text">点击词条查看易混辨析</span>
                 </div>
                 <div className="mistakes-list-scroll">
                   {items.map((item) => {
