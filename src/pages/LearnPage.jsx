@@ -706,7 +706,7 @@ export default function LearnPage({
                   }
                 }}
               >
-                去脱图语境填空 / AI 串词 →
+                去语境填空 / AI 串词 →
               </button>
               <button
                 type="button"
@@ -1245,8 +1245,8 @@ export default function LearnPage({
               className="hub-quick-card"
               onClick={() => onNavigate && onNavigate('practice')}
             >
-              <strong>脱图实战</strong>
-              <span>无图填空 · AI 串词短文</span>
+              <strong>语境实战</strong>
+              <span>语境填空 · AI 串词短文</span>
             </button>
           </div>
         </div>

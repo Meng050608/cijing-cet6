@@ -45,11 +45,13 @@ export function fetchStatsSummary() {
   return apiRequest('/api/stats/summary');
 }
 
-export function fetchWords({ search = '', topic = '', status = '', limit, offset } = {}) {
+export function fetchWords({ search = '', topic = '', status = '', pos = '', cefr = '', limit, offset } = {}) {
   const params = new URLSearchParams();
   if (search.trim()) params.set('search', search.trim());
   if (topic && topic !== '全部') params.set('topic', topic);
   if (status && status !== 'all') params.set('status', status);
+  if (pos && pos !== 'all') params.set('pos', pos);
+  if (cefr && cefr !== 'all') params.set('cefr', cefr);
   if (limit !== undefined) params.set('limit', String(limit));
   if (offset !== undefined) params.set('offset', String(offset));
   const qs = params.toString();

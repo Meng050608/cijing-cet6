@@ -806,6 +806,8 @@ router.get('/', (req, res) => {
   const escapedSearch = rawSearch.replace(/[\\%_]/g, '\\$&');
   const topic = String(req.query.topic || '').trim();
   const statusFilter = String(req.query.status || '').trim();
+  const posFilter = String(req.query.pos || '').trim().toLowerCase();
+  const cefrFilter = String(req.query.cefr || '').trim();
   const activeBook = 'full';
 
   const rawLimit = req.query.limit !== undefined ? Number(req.query.limit) : 60;
@@ -824,6 +826,20 @@ router.get('/', (req, res) => {
   if (topic && topic !== '全部') {
     clauses.push('w.topic = ?');
     params.push(topic);
+  }
+  if (posFilter && posFilter !== 'all') {
+    clauses.push("(lower(w.pos) = ? OR lower(w.pos) LIKE ? OR lower(w.pos) LIKE ?)");
+    params.push(posFilter, `${posFilter}/%`, `%/${posFilter}%`);
+  }
+  if (cefrFilter && cefrFilter !== 'all') {
+    if (cefrFilter === '超纲自选') {
+      clauses.push('w.is_custom = 1');
+    } else if (cefrFilter === '六级高频') {
+      clauses.push("(w.cefr_tag = '六级高频' OR w.cefr_tag = '六级核心')");
+    } else {
+      clauses.push('w.cefr_tag = ?');
+      params.push(cefrFilter);
+    }
   }
   if (statusFilter === 'due') {
     clauses.push("p.status != 'new' AND p.next_review_at IS NOT NULL AND p.next_review_at <= ?");

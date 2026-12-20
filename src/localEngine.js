@@ -1340,17 +1340,33 @@ export async function handleBrowserApi(rawPath, options = {}) {
     if (search.length > 50) throw new Error('检索关键词长度请控制在 50 个字符以内');
     const topic = String(searchParams.get('topic') || '').trim();
     const status = String(searchParams.get('status') || '').trim();
+    const posFilter = String(searchParams.get('pos') || '').trim().toLowerCase();
+    const cefrFilter = String(searchParams.get('cefr') || '').trim();
     const rawLimit = searchParams.get('limit');
     const limit = rawLimit ? Math.max(10, Math.min(200, Math.round(Number(rawLimit) || 50))) : 50;
     const rawOffset = searchParams.get('offset');
     const offset = rawOffset ? Math.max(0, Math.round(Number(rawOffset) || 0)) : 0;
 
     const kw = search.toLowerCase();
+    const posRegex =
+      posFilter && posFilter !== 'all'
+        ? new RegExp(`(?:^|[/\\s，；,])${posFilter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i')
+        : null;
     const sourceList = getWordList(store);
     const filtered = [];
     for (const w of sourceList) {
       const r = getRow(store, w);
       if (topic && topic !== '全部' && r.topic !== topic) continue;
+      if (posRegex && !posRegex.test(String(r.pos || ''))) continue;
+      if (cefrFilter && cefrFilter !== 'all') {
+        if (cefrFilter === '超纲自选') {
+          if (!r.is_custom) continue;
+        } else if (cefrFilter === '六级高频') {
+          if (r.cefr_tag !== '六级高频' && r.cefr_tag !== '六级核心') continue;
+        } else if (r.cefr_tag !== cefrFilter) {
+          continue;
+        }
+      }
       if (status === 'due') {
         if (!(r.status !== 'new' && r.next_review_at && r.next_review_at <= nowStr)) continue;
       } else if (status === 'plan') {
@@ -1593,10 +1609,10 @@ export async function handleBrowserApi(rawPath, options = {}) {
 
     const topicLabel =
       String(body.topic || '').trim() && body.topic !== '全部'
-        ? `${body.topic} · ${mode === 'spell' ? '脱图拼写盲填' : '脱图选词填空'}`
+        ? `${body.topic} · ${mode === 'spell' ? '语境拼写盲填' : '语境选词填空'}`
         : mode === 'spell'
-          ? '六级脱图拼写盲填'
-          : '六级脱图选词填空';
+          ? '六级语境拼写盲填'
+          : '六级语境选词填空';
 
     const gradedResults = [];
     const seen = new Set();

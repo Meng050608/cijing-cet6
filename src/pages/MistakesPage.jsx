@@ -630,7 +630,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                   : '当前筛选条件下暂无历史错词记录'}
               </h3>
               <p className="muted-text">
-                当你在「今日背词」点击模糊/忘记，或在「脱图实战」中答错题目时，对应单词会自动收录到这里并生成易混词对比辨析。
+                当你在「今日背词」点击模糊/忘记，或在「语境实战」中答错题目时，对应单词会自动收录到这里并生成易混词对比辨析。
               </p>
               <div className="empty-actions">
                 <button
@@ -645,7 +645,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                   className="btn btn--subtle"
                   onClick={() => onNavigate && onNavigate('practice')}
                 >
-                  去做脱图实战自测
+                  去做语境实战自测
                 </button>
               </div>
             </div>

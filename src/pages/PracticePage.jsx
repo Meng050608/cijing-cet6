@@ -185,7 +185,7 @@ export default function PracticePage({
           });
         }
       } catch (err) {
-        setQuizError(err.message || '加载脱图实战题库失败');
+        setQuizError(err.message || '加载语境实战题库失败');
       } finally {
         setLoadingQuiz(false);
       }
@@ -571,10 +571,10 @@ export default function PracticePage({
       <div className="hero-banner">
         <div>
           <div className="hero-badges">
-            <span className="pill pill--sage">无图真题检验</span>
+            <span className="pill pill--sage">六级语境检验</span>
             <span className="pill pill--amber">语境迁移阅读</span>
           </div>
-          <h1 className="hero-title">脱图实战与 AI 串词</h1>
+          <h1 className="hero-title">语境实战与 AI 串词</h1>
           <p className="hero-desc">
             在纯文字六级语境中做选词或拼写盲填，答错自动归入错词本；再将 3–8 个目标词一键编织为可划词精读的六级微短文。
           </p>
@@ -602,7 +602,7 @@ export default function PracticePage({
 
       {/* 三大功能子视图切换栏 */}
       <div className="subtab-bar">
-        <div className="segmented-control" role="tablist" aria-label="脱图实战模式切换">
+        <div className="segmented-control" role="tablist" aria-label="语境实战模式切换">
           <button
             type="button"
             role="tab"
@@ -610,7 +610,7 @@ export default function PracticePage({
             className={`segmented-btn ${activeTab === 'quiz' ? 'segmented-btn--active' : ''}`}
             onClick={() => setActiveTab('quiz')}
           >
-            脱图语境填空
+            六级语境填空
           </button>
           <button
             type="button"
@@ -774,7 +774,7 @@ export default function PracticePage({
                 <span className="pill pill--amber">智能补齐提示</span>
                 <span>
                   当前筛选范围内已学或错词不足 {quizCount} 个，已自动补充{' '}
-                  <strong>{filledWithNewCount}</strong> 个高频新词组成完整脱图测验卷。
+                  <strong>{filledWithNewCount}</strong> 个高频新词组成完整语境测验卷。
                 </span>
               </div>
             </div>
@@ -784,11 +784,11 @@ export default function PracticePage({
           {loadingQuiz ? (
             <div className="card state-card">
               <div className="spinner" />
-              <p>正在抽取无图六级真题语境填空题并生成同词性干扰项...</p>
+              <p>正在抽取六级真题语境填空题并生成同词性干扰项...</p>
             </div>
           ) : quizError ? (
             <div className="card state-card state-card--error">
-              <h3>脱图题库加载失败</h3>
+              <h3>语境题库加载失败</h3>
               <p>{quizError}</p>
               <button
                 type="button"
@@ -848,7 +848,7 @@ export default function PracticePage({
 
                   <div className="quiz-score-badge">
                     <strong>{quizReport.accuracy}%</strong>
-                    <span>脱图正确率</span>
+                    <span>语境测验正确率</span>
                   </div>
                 </div>
 
@@ -982,7 +982,7 @@ export default function PracticePage({
                     <article key={q.wordId} className="card quiz-card">
                       <div className="quiz-card__meta">
                         <div className="quiz-card__badges">
-                          <span className="pill pill--neutral">无图实战 · 第 {q.index} 题</span>
+                          <span className="pill pill--neutral">语境实战 · 第 {q.index} 题</span>
                           <span className="pill pill--sage">{q.topic}</span>
                           <span className="muted-text">
                             目标词性：{q.pos} · {q.cefrTag}
@@ -1523,7 +1523,7 @@ export default function PracticePage({
                 {[
                   { key: 'all', label: '全部记录' },
                   { key: 'passage', label: 'AI 串词微短文' },
-                  { key: 'quiz', label: '脱图填空测验' },
+                  { key: 'quiz', label: '语境填空测验' },
                 ].map((tab) => (
                   <button
                     key={tab.key}
@@ -1570,9 +1570,9 @@ export default function PracticePage({
           ) : sessions.length === 0 ? (
             <div className="card state-card">
               <span className="pill pill--neutral">暂无历史记录</span>
-              <h3>还没有保存过脱图测验或串词短文</h3>
+              <h3>还没有保存过语境测验或串词短文</h3>
               <p className="muted-text">
-                完成一次脱图填空交卷或生成一篇六级微短文，记录便会自动写入本地 SQLite 数据库。
+                完成一次语境填空交卷或生成一篇六级微短文，记录便会自动写入本地存储。
               </p>
               <div className="empty-actions">
                 <button
@@ -1580,7 +1580,7 @@ export default function PracticePage({
                   className="btn btn--primary"
                   onClick={() => setActiveTab('quiz')}
                 >
-                  去做脱图语境填空
+                  去做六级语境填空
                 </button>
                 <button
                   type="button"
@@ -1606,7 +1606,7 @@ export default function PracticePage({
                             isPassage ? 'pill--amber' : 'pill--sage'
                           }`}
                         >
-                          {isPassage ? 'AI 串词微短文' : '脱图填空测验'}
+                          {isPassage ? 'AI 串词微短文' : '语境填空测验'}
                         </span>
                         <strong>{s.topic}</strong>
                         <span className="muted-text">

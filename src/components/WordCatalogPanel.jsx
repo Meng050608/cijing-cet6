@@ -41,6 +41,21 @@ const STATUS_FILTERS = [
   { key: 'mastered', label: '已掌握' },
 ];
 
+const POS_FILTERS = [
+  { key: 'all', label: '全部词性' },
+  { key: 'v.', label: '动词 v.' },
+  { key: 'n.', label: '名词 n.' },
+  { key: 'adj.', label: '形容词 adj.' },
+  { key: 'adv.', label: '副词 adv.' },
+];
+
+const CEFR_FILTERS = [
+  { key: 'all', label: '全部词频' },
+  { key: '六级高频', label: '六级高频' },
+  { key: '六级大纲', label: '六级大纲' },
+  { key: '超纲自选', label: '超纲自选' },
+];
+
 export default function WordCatalogPanel({
   accent,
   onToggleAccent,
@@ -55,6 +70,8 @@ export default function WordCatalogPanel({
   const [topics, setTopics] = useState(['全部']);
   const [selectedTopic, setSelectedTopic] = useState('全部');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [posFilter, setPosFilter] = useState('all');
+  const [cefrFilter, setCefrFilter] = useState('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [activeId, setActiveId] = useState(null);
@@ -90,7 +107,7 @@ export default function WordCatalogPanel({
     nextSearch = search,
     nextTopic = selectedTopic,
     nextStatus = statusFilter,
-    { append = false, offset = 0 } = {}
+    { append = false, offset = 0, pos = posFilter, cefr = cefrFilter } = {}
   ) {
     if (append) {
       setLoadingMore(true);
@@ -104,6 +121,8 @@ export default function WordCatalogPanel({
           search: nextSearch,
           topic: nextTopic,
           status: nextStatus,
+          pos,
+          cefr,
           limit: PAGE_SIZE,
           offset,
         }),
@@ -171,9 +190,14 @@ export default function WordCatalogPanel({
   const activeIndex = words.findIndex((item) => item.id === activeId);
   const activeWord = (activeIndex >= 0 ? words[activeIndex] : words[0]) || null;
   const activeFilterCount =
-    (selectedTopic !== '全部' ? 1 : 0) + (statusFilter !== 'all' ? 1 : 0);
+    (selectedTopic !== '全部' ? 1 : 0) +
+    (posFilter !== 'all' ? 1 : 0) +
+    (cefrFilter !== 'all' ? 1 : 0) +
+    (statusFilter !== 'all' ? 1 : 0);
   const activeStatusLabel =
     STATUS_FILTERS.find((s) => s.key === statusFilter)?.label || '全部状态';
+  const activePosLabel =
+    POS_FILTERS.find((p) => p.key === posFilter)?.label || '全部词性';
 
   useEffect(() => {
     if (!detailOpen || !activeWord?.word) return;
@@ -674,11 +698,17 @@ export default function WordCatalogPanel({
           </button>
         </form>
 
+        <p className="catalog-advantage-tip">
+          支持<strong>「查词即入计划」</strong>：区别于传统应用查词仅能存入收藏夹，搜纲内词可一键插队提前背，搜超纲词可直接并入背词与语境测验。
+        </p>
+
         {(activeFilterCount > 0) && !filterOpen ? (
           <div className="catalog-active-bar">
             <span className="muted-text">
               当前筛选：
               {selectedTopic !== '全部' ? ` ${selectedTopic}` : ''}
+              {posFilter !== 'all' ? ` · ${activePosLabel}` : ''}
+              {cefrFilter !== 'all' ? ` · ${cefrFilter}` : ''}
               {statusFilter !== 'all' ? ` · ${activeStatusLabel}` : ''}
             </span>
             <button
@@ -686,8 +716,10 @@ export default function WordCatalogPanel({
               className="btn btn--ghost btn--sm"
               onClick={() => {
                 setSelectedTopic('全部');
+                setPosFilter('all');
+                setCefrFilter('all');
                 setStatusFilter('all');
-                loadWords(search, '全部', 'all');
+                loadWords(search, '全部', 'all', { pos: 'all', cefr: 'all' });
               }}
             >
               清空筛选
@@ -697,36 +729,80 @@ export default function WordCatalogPanel({
 
         {filterOpen ? (
           <div className="filter-groups catalog-filter-drawer">
-            <div className="topic-row" role="tablist" aria-label="六级话题筛选">
-              {topics.map((topic) => (
-                <button
-                  key={topic}
-                  type="button"
-                  className={`chip ${selectedTopic === topic ? 'chip--active' : ''}`}
-                  onClick={() => {
-                    setSelectedTopic(topic);
-                    loadWords(search, topic, statusFilter);
-                  }}
-                >
-                  {topic}
-                </button>
-              ))}
+            <div className="filter-group-block">
+              <span className="filter-group-label">话题分类</span>
+              <div className="topic-row" role="tablist" aria-label="六级话题筛选">
+                {topics.map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    className={`chip ${selectedTopic === topic ? 'chip--active' : ''}`}
+                    onClick={() => {
+                      setSelectedTopic(topic);
+                      loadWords(search, topic, statusFilter);
+                    }}
+                  >
+                    {topic === '全部' ? '全部分类' : topic}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="topic-row" role="tablist" aria-label="掌握状态筛选">
-              {STATUS_FILTERS.map((st) => (
-                <button
-                  key={st.key}
-                  type="button"
-                  className={`chip chip--soft ${statusFilter === st.key ? 'chip--active-amber' : ''}`}
-                  onClick={() => {
-                    setStatusFilter(st.key);
-                    loadWords(search, selectedTopic, st.key);
-                  }}
-                >
-                  {st.label}
-                </button>
-              ))}
+            <div className="filter-group-block">
+              <span className="filter-group-label">词性筛选</span>
+              <div className="topic-row" role="tablist" aria-label="词性筛选">
+                {POS_FILTERS.map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    className={`chip ${posFilter === p.key ? 'chip--active' : ''}`}
+                    onClick={() => {
+                      setPosFilter(p.key);
+                      loadWords(search, selectedTopic, statusFilter, { pos: p.key });
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="filter-group-block">
+              <span className="filter-group-label">大纲词频</span>
+              <div className="topic-row" role="tablist" aria-label="大纲词频筛选">
+                {CEFR_FILTERS.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    className={`chip ${cefrFilter === c.key ? 'chip--active' : ''}`}
+                    onClick={() => {
+                      setCefrFilter(c.key);
+                      loadWords(search, selectedTopic, statusFilter, { cefr: c.key });
+                    }}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="filter-group-block">
+              <span className="filter-group-label">掌握状态</span>
+              <div className="topic-row" role="tablist" aria-label="掌握状态筛选">
+                {STATUS_FILTERS.map((st) => (
+                  <button
+                    key={st.key}
+                    type="button"
+                    className={`chip chip--soft ${statusFilter === st.key ? 'chip--active-amber' : ''}`}
+                    onClick={() => {
+                      setStatusFilter(st.key);
+                      loadWords(search, selectedTopic, st.key);
+                    }}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : null}
@@ -899,8 +975,10 @@ export default function WordCatalogPanel({
               onClick={() => {
                 setSearch('');
                 setSelectedTopic('全部');
+                setPosFilter('all');
+                setCefrFilter('all');
                 setStatusFilter('all');
-                loadWords('', '全部', 'all');
+                loadWords('', '全部', 'all', { pos: 'all', cefr: 'all' });
               }}
             >
               重置筛选条件

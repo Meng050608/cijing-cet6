@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cijing-cet6-static-v2.4';
+const CACHE_NAME = 'cijing-cet6-static-v2.5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

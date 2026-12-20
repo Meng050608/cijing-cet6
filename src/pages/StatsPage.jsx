@@ -9,7 +9,7 @@ import {
 import { STATUS_META, formatShortTime } from '../utils/speech.js';
 
 const SESSION_TYPE_META = {
-  quiz: { label: '脱图填空', pill: 'pill--sage' },
+  quiz: { label: '语境填空', pill: 'pill--sage' },
   passage: { label: 'AI 串词微短文', pill: 'pill--amber' },
   mistake_retry: { label: '错词重练', pill: 'pill--danger' },
 };
@@ -161,7 +161,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
           </div>
           <h1 className="hero-title">学习数据看板与本地偏好设置</h1>
           <p className="hero-desc">
-            实时聚合六级大纲词库（{totalWords} 词）的掌握分布、SM-2 遗忘曲线复习排期、脱图测验与 AI 串词轨迹，并统一管理本地发音与可选标准大模型兼容接口。
+            实时聚合六级大纲词库（{totalWords} 词）的掌握分布、SM-2 遗忘曲线复习排期、语境测验与 AI 串词轨迹，并统一管理本地发音与可选标准大模型兼容接口。
           </p>
         </div>
 
@@ -177,7 +177,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
             <strong className="metric-box__value">{masteredWords} 词</strong>
           </div>
           <div className="metric-box">
-            <span className="metric-box__label">脱图平均正确率</span>
+            <span className="metric-box__label">语境测验正确率</span>
             <strong className="metric-box__value metric-box__value--amber">
               {sessionStats.totalQuizzes > 0 ? `${sessionStats.avgQuizAccuracy}%` : '待首测'}
             </strong>
@@ -349,7 +349,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
               <div className="stats-section-head">
                 <div>
                   <h2 className="section-subtitle">最近练习轨迹</h2>
-                  <p className="muted-text">脱图填空、串词短文与错词重练记录</p>
+                  <p className="muted-text">语境填空、串词短文与错词重练记录</p>
                 </div>
                 <button
                   type="button"

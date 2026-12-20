@@ -18,7 +18,7 @@ function preloadRouteChunk(routeKey) {
 
 const NAV_ITEMS = [
   { key: 'learn', label: '今日背词', shortLabel: '背词' },
-  { key: 'practice', label: '脱图实战', shortLabel: '实战' },
+  { key: 'practice', label: '语境实战', shortLabel: '实战' },
   { key: 'mistakes', label: '错词教练', shortLabel: '错词' },
   { key: 'stats', label: '看板设置', shortLabel: '看板' },
 ];
