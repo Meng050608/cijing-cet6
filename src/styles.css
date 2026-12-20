@@ -4151,3 +4151,55 @@ input {
   color: var(--text-muted);
   letter-spacing: 0.2px;
 }
+
+/* ===== v3.0 本地开发者与 MCP 折叠扩展抽屉 ===== */
+.dev-ext-drawer {
+  padding: 0;
+  overflow: hidden;
+}
+
+.dev-ext-drawer__summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  user-select: none;
+}
+
+.dev-ext-drawer__summary::-webkit-details-marker {
+  display: none;
+}
+
+.dev-ext-drawer__summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dev-ext-drawer__summary > div strong::before {
+  content: '▸ ';
+  color: var(--brand);
+}
+
+.dev-ext-drawer[open] .dev-ext-drawer__summary > div strong::before {
+  content: '▾ ';
+}
+
+.dev-ext-drawer__body {
+  padding: 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.dev-ext-section {
+  padding-top: 16px;
+}
+
+.dev-ext-section + .dev-ext-section {
+  border-top: 1px dashed var(--border-subtle);
+}

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   fetchMistakeCoach,
   fetchMistakes,
+  isBrowserStandaloneMode,
   submitMistakeRetry,
 } from '../api.js';
 import {
@@ -31,6 +32,7 @@ const SORT_OPTIONS = [
 
 export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
   const accent = summary?.accent || 'us';
+  const browserMode = isBrowserStandaloneMode();
   const nativeTtsReady = hasNativeEnglishTTS();
 
   const [scope, setScope] = useState('active');
@@ -698,7 +700,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                         <div className="hero-badges">
                           <span className="pill pill--sage">AI 易混词对比教练</span>
                           <span className="pill pill--neutral">{selectedWord.topic}</span>
-                          {coachCard ? (
+                          {!browserMode && coachCard ? (
                             <span className="pill pill--amber">
                               {coachCard.aiSource === 'llm'
                                 ? '标准大模型兼容接口'
@@ -723,22 +725,24 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                         <p className="coach-word-meaning">{selectedWord.meaningZh}</p>
                       </div>
 
-                      <div className="goal-picker" aria-label="教练引擎切换">
-                        <button
-                          type="button"
-                          className={`goal-chip ${coachEngine === 'builtin' ? 'goal-chip--active' : ''}`}
-                          onClick={() => setCoachEngine('builtin')}
-                        >
-                          内置免 Key
-                        </button>
-                        <button
-                          type="button"
-                          className={`goal-chip ${coachEngine === 'custom_llm' ? 'goal-chip--active' : ''}`}
-                          onClick={() => setCoachEngine('custom_llm')}
-                        >
-                          兼容大模型
-                        </button>
-                      </div>
+                      {!browserMode ? (
+                        <div className="goal-picker" aria-label="教练引擎切换">
+                          <button
+                            type="button"
+                            className={`goal-chip ${coachEngine === 'builtin' ? 'goal-chip--active' : ''}`}
+                            onClick={() => setCoachEngine('builtin')}
+                          >
+                            内置免 Key
+                          </button>
+                          <button
+                            type="button"
+                            className={`goal-chip ${coachEngine === 'custom_llm' ? 'goal-chip--active' : ''}`}
+                            onClick={() => setCoachEngine('custom_llm')}
+                          >
+                            兼容大模型
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
 
                     {loadingCoach ? (

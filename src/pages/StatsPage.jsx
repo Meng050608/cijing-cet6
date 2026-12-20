@@ -161,7 +161,9 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
           </div>
           <h1 className="hero-title">学习数据看板与本地偏好设置</h1>
           <p className="hero-desc">
-            实时聚合六级大纲词库（{totalWords} 词）的掌握分布、SM-2 遗忘曲线复习排期、语境测验与 AI 串词轨迹，并统一管理本地发音与可选标准大模型兼容接口。
+            {browserMode
+              ? `实时汇总六级大纲词库（${totalWords} 词）的掌握分布、SM-2 遗忘曲线复习排期与实战轨迹，随时调整每日背词目标与口音偏好。`
+              : `实时汇总六级大纲词库（${totalWords} 词）的掌握分布、SM-2 遗忘曲线复习排期与实战轨迹，并统一管理本地偏好与开发者扩展。`}
           </p>
         </div>
 
@@ -396,18 +398,16 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
             </div>
           </div>
 
-          {/* 本地偏好与可选大模型兼容接口配置表单 */}
+          {/* 学习偏好设置（面向普通备考学生：清爽只留称呼、目标、口音） */}
           <form className="card stats-section-card" onSubmit={(e) => handleSaveSettings(e, false)}>
             <div className="stats-section-head">
               <div>
-                <h2 className="section-subtitle">学习偏好与 AI 引擎配置</h2>
+                <h2 className="section-subtitle">学习偏好设置</h2>
                 <p className="muted-text">
-                  免登录本地保存；兼容接口密钥仅存本机，绝不明文回传前端。
+                  免登录本地保存，调整后立即同步至背词队列与发音设置。
                 </p>
               </div>
-              <span className={`pill ${hasApiKey ? 'pill--sage' : 'pill--neutral'}`}>
-                {hasApiKey ? '已配置本地接口密钥' : '默认免 Key 离线运行'}
-              </span>
+              <span className="pill pill--sage">免登录本地存储</span>
             </div>
 
             <div className="llm-config-grid">
@@ -447,72 +447,13 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
               </label>
             </div>
 
-            <div className="llm-config-grid" style={{ marginTop: 12 }}>
-              <label className="plan-field">
-                <span>默认 AI 串词与教练引擎</span>
-                <select
-                  className="text-input"
-                  value={aiMode}
-                  onChange={(e) => setAiMode(e.target.value)}
-                >
-                  <option value="builtin">内置免 Key 引擎（离线秒出，推荐）</option>
-                  <option value="custom_llm">标准大模型兼容接口（需下方配置）</option>
-                </select>
-              </label>
-
-              <label className="plan-field">
-                <span>兼容接口地址（Base URL）</span>
-                <input
-                  type="url"
-                  className="text-input"
-                  placeholder="https://api.example.com/v1"
-                  value={llmBaseUrl}
-                  onChange={(e) => setLlmBaseUrl(e.target.value)}
-                />
-              </label>
-
-              <label className="plan-field">
-                <span>模型名称（Model）</span>
-                <input
-                  type="text"
-                  className="text-input"
-                  placeholder="例如 chat-model"
-                  value={llmModel}
-                  onChange={(e) => setLlmModel(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <div className="llm-config-grid" style={{ marginTop: 12 }}>
-              <label className="plan-field">
-                <span>接口密钥（API Key，只写不回显）</span>
-                <input
-                  type="password"
-                  className="text-input"
-                  placeholder={hasApiKey ? '已保存密钥，留空不变' : '留空则用内置免 Key 引擎'}
-                  value={llmApiKey}
-                  onChange={(e) => setLlmApiKey(e.target.value)}
-                />
-              </label>
-            </div>
-
             {saveError ? <p className="form-error-text">{saveError}</p> : null}
             {saveSuccess ? <p className="form-ok-text">{saveSuccess}</p> : null}
 
             <div className="llm-config-actions" style={{ marginTop: 14 }}>
               <button type="submit" className="btn btn--primary" disabled={saving}>
-                {saving ? '保存中...' : '保存全部本地配置'}
+                {saving ? '保存中...' : '保存学习偏好'}
               </button>
-              {hasApiKey ? (
-                <button
-                  type="button"
-                  className="btn btn--danger-soft"
-                  disabled={saving}
-                  onClick={(e) => handleSaveSettings(e, true)}
-                >
-                  清除已保存密钥
-                </button>
-              ) : null}
               {browserMode ? (
                 <button
                   type="button"
@@ -530,88 +471,178 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
             </div>
           </form>
 
-          {/* MCP 智能体接入与一键配置卡片（v0.5 加分项 B1 已落地） */}
-          <div className="card stats-section-card">
-            <div className="stats-section-head">
-              <div>
-                <div className="hero-badges">
-                  <span className="pill pill--sage">
-                    {browserMode
-                      ? '本地全栈模式下启用 MCP 直连'
-                      : dashboard?.mcpStatus?.enabled
-                        ? 'MCP Server 已就绪'
-                        : 'MCP 检测中'}
-                  </span>
-                  <span className="pill pill--neutral">
-                    共享数据库：{dashboard?.mcpStatus?.dbFile || 'data/cijing.db'}
-                  </span>
-                  <span className="pill pill--amber">
-                    MCP 已写入短文：{dashboard?.mcpStatus?.mcpSessionsCount ?? 0} 篇
-                  </span>
+          {/* 开发者与 MCP 协议扩展抽屉（仅本地全栈模式可见且默认折叠，不干扰普通用户） */}
+          {!browserMode ? (
+            <details className="card stats-section-card dev-ext-drawer">
+              <summary className="dev-ext-drawer__summary">
+                <div>
+                  <strong>开发者与 MCP 协议扩展</strong>
+                  <span className="muted-text">本地联调 / 答辩演示 B1 加分项与可选外部接口时展开</span>
                 </div>
-                <h2 className="section-subtitle" style={{ marginTop: 8 }}>
-                  MCP 智能体协议接入
-                </h2>
-                <p className="muted-text">
-                  本地运行时通过 stdio MCP 暴露 5 个受控学习工具与 2 个只读资源，与网页端实时共享 SQLite 数据库（不开放任意 SQL，不暴露密钥）。
-                </p>
-              </div>
-              <button type="button" className="btn btn--sm btn--subtle" onClick={loadAll}>
-                同步智能体写入数据
-              </button>
-            </div>
+                <span className="pill pill--sage">
+                  {dashboard?.mcpStatus?.enabled ? 'MCP Server 已就绪' : 'MCP 检测中'}
+                </span>
+              </summary>
 
-            <div className="mcp-two-col">
-              <div>
-                <strong className="mcp-col-title">受控业务工具（5 Tools）</strong>
-                <ul className="milestone-list">
-                  {(dashboard?.mcpStatus?.readyTools || []).map((tool) => (
-                    <li key={tool}>{tool}</li>
-                  ))}
-                </ul>
+              <div className="dev-ext-drawer__body">
+                {/* 1. MCP 智能体接入与一键配置（B1 加分项） */}
+                <div className="dev-ext-section">
+                  <div className="stats-section-head">
+                    <div>
+                      <div className="hero-badges">
+                        <span className="pill pill--neutral">
+                          共享数据库：{dashboard?.mcpStatus?.dbFile || 'data/cijing.db'}
+                        </span>
+                        <span className="pill pill--amber">
+                          MCP 已写入短文：{dashboard?.mcpStatus?.mcpSessionsCount ?? 0} 篇
+                        </span>
+                      </div>
+                      <h3 className="section-subtitle" style={{ marginTop: 8 }}>
+                        MCP 智能体协议接入
+                      </h3>
+                      <p className="muted-text">
+                        本地运行时通过 stdio MCP 暴露 5 个受控学习工具与 2 个只读资源，与网页端实时共享 SQLite 数据库（不开放任意 SQL，不暴露密钥）。
+                      </p>
+                    </div>
+                    <button type="button" className="btn btn--sm btn--subtle" onClick={loadAll}>
+                      同步智能体写入数据
+                    </button>
+                  </div>
 
-                {(dashboard?.mcpStatus?.resources || []).length > 0 ? (
-                  <>
-                    <strong className="mcp-col-title" style={{ marginTop: 12 }}>
-                      只读资源（2 Resources）
-                    </strong>
-                    <ul className="milestone-list">
-                      {dashboard.mcpStatus.resources.map((resItem) => (
-                        <li key={resItem}>{resItem}</li>
-                      ))}
-                    </ul>
-                  </>
-                ) : null}
-              </div>
+                  <div className="mcp-two-col">
+                    <div>
+                      <strong className="mcp-col-title">受控业务工具（5 Tools）</strong>
+                      <ul className="milestone-list">
+                        {(dashboard?.mcpStatus?.readyTools || []).map((tool) => (
+                          <li key={tool}>{tool}</li>
+                        ))}
+                      </ul>
 
-              <div className="mcp-config-box">
-                <div className="mcp-config-box__head">
-                  <strong>标准 MCP 客户端接入配置（stdio）</strong>
-                  <button
-                    type="button"
-                    className="btn btn--sm btn--primary"
-                    onClick={() => {
-                      const text = dashboard?.mcpStatus?.clientConfigJson || '';
-                      if (text && navigator.clipboard?.writeText) {
-                        navigator.clipboard.writeText(text).then(() => {
-                          setMcpCopied(true);
-                          setTimeout(() => setMcpCopied(false), 2200);
-                        });
-                      }
-                    }}
-                  >
-                    {mcpCopied ? '已复制 JSON！' : '复制配置 JSON'}
-                  </button>
+                      {(dashboard?.mcpStatus?.resources || []).length > 0 ? (
+                        <>
+                          <strong className="mcp-col-title" style={{ marginTop: 12 }}>
+                            只读资源（2 Resources）
+                          </strong>
+                          <ul className="milestone-list">
+                            {dashboard.mcpStatus.resources.map((resItem) => (
+                              <li key={resItem}>{resItem}</li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : null}
+                    </div>
+
+                    <div className="mcp-config-box">
+                      <div className="mcp-config-box__head">
+                        <strong>标准 MCP 客户端接入配置（stdio）</strong>
+                        <button
+                          type="button"
+                          className="btn btn--sm btn--primary"
+                          onClick={() => {
+                            const text = dashboard?.mcpStatus?.clientConfigJson || '';
+                            if (text && navigator.clipboard?.writeText) {
+                              navigator.clipboard.writeText(text).then(() => {
+                                setMcpCopied(true);
+                                setTimeout(() => setMcpCopied(false), 2200);
+                              });
+                            }
+                          }}
+                        >
+                          {mcpCopied ? '已复制 JSON！' : '复制配置 JSON'}
+                        </button>
+                      </div>
+                      <pre className="mcp-config-pre">
+                        {dashboard?.mcpStatus?.clientConfigJson || ''}
+                      </pre>
+                      <p className="muted-text" style={{ margin: 0, fontSize: 12.5 }}>
+                        终端一键实测命令：<code>{dashboard?.mcpStatus?.verifyCommand || 'npm run mcp:verify'}</code>
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <pre className="mcp-config-pre">
-                  {dashboard?.mcpStatus?.clientConfigJson || ''}
-                </pre>
-                <p className="muted-text" style={{ margin: 0, fontSize: 12.5 }}>
-                  终端一键实测命令：<code>{dashboard?.mcpStatus?.verifyCommand || 'npm run mcp:verify'}</code>
-                </p>
+
+                {/* 2. 可选外部标准大模型兼容接口配置 */}
+                <form className="dev-ext-section" onSubmit={(e) => handleSaveSettings(e, false)}>
+                  <div className="stats-section-head">
+                    <div>
+                      <h3 className="section-subtitle">可选外部大模型兼容接口</h3>
+                      <p className="muted-text">
+                        默认免 Key 离线运行；按需填写兼容接口地址与密钥后，密钥仅存本地 SQLite、绝不明文回传前端。
+                      </p>
+                    </div>
+                    <span className={`pill ${hasApiKey ? 'pill--sage' : 'pill--neutral'}`}>
+                      {hasApiKey ? '已保存本地密钥' : '默认免 Key 离线运行'}
+                    </span>
+                  </div>
+
+                  <div className="llm-config-grid">
+                    <label className="plan-field">
+                      <span>默认 AI 串词与教练引擎</span>
+                      <select
+                        className="text-input"
+                        value={aiMode}
+                        onChange={(e) => setAiMode(e.target.value)}
+                      >
+                        <option value="builtin">内置免 Key 引擎（离线秒出，推荐）</option>
+                        <option value="custom_llm">标准大模型兼容接口（需右侧配置）</option>
+                      </select>
+                    </label>
+
+                    <label className="plan-field">
+                      <span>兼容接口地址（Base URL）</span>
+                      <input
+                        type="url"
+                        className="text-input"
+                        placeholder="https://api.example.com/v1"
+                        value={llmBaseUrl}
+                        onChange={(e) => setLlmBaseUrl(e.target.value)}
+                      />
+                    </label>
+
+                    <label className="plan-field">
+                      <span>模型名称（Model）</span>
+                      <input
+                        type="text"
+                        className="text-input"
+                        placeholder="例如 chat-model"
+                        value={llmModel}
+                        onChange={(e) => setLlmModel(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="llm-config-grid" style={{ marginTop: 12 }}>
+                    <label className="plan-field">
+                      <span>接口密钥（API Key，只写不回显）</span>
+                      <input
+                        type="password"
+                        className="text-input"
+                        placeholder={hasApiKey ? '已保存密钥，留空不变' : '留空则用内置免 Key 引擎'}
+                        value={llmApiKey}
+                        onChange={(e) => setLlmApiKey(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="llm-config-actions" style={{ marginTop: 14 }}>
+                    <button type="submit" className="btn btn--primary" disabled={saving}>
+                      {saving ? '保存中...' : '保存接口配置'}
+                    </button>
+                    {hasApiKey ? (
+                      <button
+                        type="button"
+                        className="btn btn--danger-soft"
+                        disabled={saving}
+                        onClick={(e) => handleSaveSettings(e, true)}
+                      >
+                        清除已保存密钥
+                      </button>
+                    ) : null}
+                  </div>
+                </form>
               </div>
-            </div>
-          </div>
+            </details>
+          ) : null}
         </div>
       )}
     </section>

@@ -5,6 +5,7 @@ import {
   fetchStudySessions,
   fetchWords,
   generatePracticePassage,
+  isBrowserStandaloneMode,
   submitPracticeQuiz,
   updateSettings,
 } from '../api.js';
@@ -54,6 +55,7 @@ export default function PracticePage({
   onNavigate,
 }) {
   const accent = summary?.accent || 'us';
+  const browserMode = isBrowserStandaloneMode();
 
   const [activeTab, setActiveTab] = useState('quiz');
 
@@ -1103,48 +1105,52 @@ export default function PracticePage({
               <div>
                 <h2 className="section-subtitle">选 3–8 词生成六级微短文</h2>
                 <p className="muted-text">
-                  默认免 Key 离线秒出两段式六级阅读短文，也支持接入兼容接口定制。
+                  {browserMode
+                    ? '一键将所选六级词汇编织为两段式六级阅读短文，支持点击生词发音与划词精读。'
+                    : '默认免 Key 离线秒出两段式六级阅读短文，也支持按需接入标准兼容接口定制。'}
                 </p>
               </div>
 
-              <div className="passage-engine-controls">
-                <div className="goal-picker" role="group" aria-label="串词引擎选择">
+              {!browserMode ? (
+                <div className="passage-engine-controls">
+                  <div className="goal-picker" role="group" aria-label="串词引擎选择">
+                    <button
+                      type="button"
+                      className={`goal-chip ${
+                        passageEngine === 'builtin' ? 'goal-chip--active' : ''
+                      }`}
+                      onClick={() => setPassageEngine('builtin')}
+                    >
+                      内置免 Key 引擎
+                    </button>
+                    <button
+                      type="button"
+                      className={`goal-chip ${
+                        passageEngine === 'custom_llm' ? 'goal-chip--active' : ''
+                      }`}
+                      onClick={() => setPassageEngine('custom_llm')}
+                    >
+                      标准大模型兼容接口
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    className={`goal-chip ${
-                      passageEngine === 'builtin' ? 'goal-chip--active' : ''
-                    }`}
-                    onClick={() => setPassageEngine('builtin')}
+                    className={`btn btn--sm ${llmConfigOpen ? 'btn--subtle' : 'btn--ghost'}`}
+                    onClick={() => {
+                      setLlmConfigOpen((v) => !v);
+                      setLlmConfigErr('');
+                      setLlmConfigMsg('');
+                    }}
                   >
-                    内置免 Key 引擎
-                  </button>
-                  <button
-                    type="button"
-                    className={`goal-chip ${
-                      passageEngine === 'custom_llm' ? 'goal-chip--active' : ''
-                    }`}
-                    onClick={() => setPassageEngine('custom_llm')}
-                  >
-                    标准大模型兼容接口
+                    {llmConfigOpen ? '收起接口配置' : '配置兼容接口'}
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  className={`btn btn--sm ${llmConfigOpen ? 'btn--subtle' : 'btn--ghost'}`}
-                  onClick={() => {
-                    setLlmConfigOpen((v) => !v);
-                    setLlmConfigErr('');
-                    setLlmConfigMsg('');
-                  }}
-                >
-                  {llmConfigOpen ? '收起接口配置' : '配置兼容接口'}
-                </button>
-              </div>
+              ) : null}
             </div>
 
-            {/* 可选标准大模型兼容接口配置面板 */}
-            {llmConfigOpen ? (
+            {/* 可选标准大模型兼容接口配置面板（仅本地全栈模式开放） */}
+            {!browserMode && llmConfigOpen ? (
               <form className="llm-config-drawer" onSubmit={(e) => handleSaveLlmSettings(e, false)}>
                 <div className="llm-config-drawer__head">
                   <strong>可选外部标准大模型兼容接口配置（本地存储，零云端上传）</strong>
