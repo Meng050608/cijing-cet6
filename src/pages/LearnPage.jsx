@@ -19,10 +19,8 @@ import {
 } from '../utils/speech.js';
 
 const loadWordCatalogPanel = () => import('../components/WordCatalogPanel.jsx');
-const loadWordLookupPanel = () => import('../components/WordLookupPanel.jsx');
 
 const WordCatalogPanel = React.lazy(loadWordCatalogPanel);
-const WordLookupPanel = React.lazy(loadWordLookupPanel);
 
 const QUEUE_MODES = [
   { key: 'mixed', label: '智能混合（计划优先）' },
@@ -952,9 +950,9 @@ export default function LearnPage({
   /* ==================== 形态 A：清爽一屏学习主页 / 查词入计划 / 词库总览 ==================== */
   return (
     <section className="page-section page-section--study">
-      {/* 顶部三段式简洁切换 */}
+      {/* 顶部两段式极简切换：学习主页 / 查词与词库 */}
       <div className="hub-nav-row">
-        <div className="segmented-control" role="tablist" aria-label="学习与查词切换">
+        <div className="segmented-control" role="tablist" aria-label="学习与查词词库切换">
           <button
             type="button"
             role="tab"
@@ -967,50 +965,24 @@ export default function LearnPage({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'lookup'}
-            className={`segmented-btn ${activeTab === 'lookup' ? 'segmented-btn--active' : ''}`}
-            onMouseEnter={() => loadWordLookupPanel().catch(() => {})}
-            onTouchStart={() => loadWordLookupPanel().catch(() => {})}
-            onClick={() => setActiveTab('lookup')}
-          >
-            查词入计划
-            {pinnedTotal > 0 ? <span className="segmented-count">{pinnedTotal}</span> : null}
-          </button>
-          <button
-            type="button"
-            role="tab"
             aria-selected={activeTab === 'catalog'}
             className={`segmented-btn ${activeTab === 'catalog' ? 'segmented-btn--active' : ''}`}
             onMouseEnter={() => loadWordCatalogPanel().catch(() => {})}
             onTouchStart={() => loadWordCatalogPanel().catch(() => {})}
             onClick={() => setActiveTab('catalog')}
           >
-            词库 ({totalWords})
+            查词与词库 ({totalWords})
+            {pinnedTotal > 0 ? <span className="segmented-count">{pinnedTotal}</span> : null}
           </button>
         </div>
       </div>
 
-      {activeTab === 'lookup' ? (
+      {activeTab === 'catalog' ? (
         <Suspense
           fallback={
             <div className="state-card">
               <div className="spinner" />
-              <p>正在打开查词面板...</p>
-            </div>
-          }
-        >
-          <WordLookupPanel
-            accent={accent}
-            onPlanChanged={handlePlanUpdatedAndReload}
-            onStartPriorityStudy={handleStartPriorityStudy}
-          />
-        </Suspense>
-      ) : activeTab === 'catalog' ? (
-        <Suspense
-          fallback={
-            <div className="state-card">
-              <div className="spinner" />
-              <p>正在打开六级大纲词库...</p>
+              <p>正在打开查词与六级词库...</p>
             </div>
           }
         >
@@ -1018,6 +990,7 @@ export default function LearnPage({
             accent={accent}
             onToggleAccent={handleToggleAccent}
             onReviewSuccess={handlePlanUpdatedAndReload}
+            onStartPriorityStudy={handleStartPriorityStudy}
             onSpeechUnsupported={() =>
               setSpeechNotice('当前浏览器暂不支持整句朗读，可点击单词听清晰原生发音')
             }
@@ -1029,10 +1002,12 @@ export default function LearnPage({
           <button
             type="button"
             className="hub-search-trigger"
-            onClick={() => setActiveTab('lookup')}
+            onMouseEnter={() => loadWordCatalogPanel().catch(() => {})}
+            onTouchStart={() => loadWordCatalogPanel().catch(() => {})}
+            onClick={() => setActiveTab('catalog')}
           >
             <span className="hub-search-trigger__placeholder">
-              查单词 · 纲内词插队 / 超纲词入计划
+              查词与词库 · 纲内词插队 / 超纲词入计划
             </span>
             <span className="hub-search-trigger__tag">查词</span>
           </button>
@@ -1260,10 +1235,10 @@ export default function LearnPage({
             <button
               type="button"
               className="hub-quick-card"
-              onClick={() => setActiveTab('lookup')}
+              onClick={() => setActiveTab('catalog')}
             >
-              <strong>查词入计划</strong>
-              <span>纲内词插队 · 超纲词扩充</span>
+              <strong>查词与词库</strong>
+              <span>纲内词插队 · 超纲词入计划</span>
             </button>
             <button
               type="button"

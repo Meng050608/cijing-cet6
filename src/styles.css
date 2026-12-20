@@ -4052,3 +4052,75 @@ input {
   align-items: center;
   gap: 6px;
 }
+
+.catalog-plan-strip {
+  background: var(--bg-card);
+  border: 1px solid rgba(30, 91, 76, 0.2);
+  border-radius: var(--radius-lg);
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.catalog-plan-strip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.catalog-plan-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.catalog-plan-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 10px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  border: 1px solid rgba(30, 91, 76, 0.2);
+  font-size: 13px;
+}
+
+.catalog-plan-pill__word {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.catalog-plan-pill__rm {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.word-row--static {
+  cursor: default;
+}
+
+.catalog-custom-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.catalog-custom-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}

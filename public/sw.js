@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cijing-cet6-static-v2.2';
+const CACHE_NAME = 'cijing-cet6-static-v2.4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -30,7 +30,7 @@ self.addEventListener('fetch', (event) => {
   // 页面导航采用 Network-First，确保每次发版更新立刻生效，弱网离线时回退缓存
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
