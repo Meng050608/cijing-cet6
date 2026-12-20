@@ -155,15 +155,15 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
             <span className="pill pill--sage">{s.learnerName || '六级备考同学'} · 本地学习空间</span>
             <span className="pill pill--neutral">
               {browserMode
-                ? '在线/离线独立体验版 · 浏览器本地存储（各人进度互不干扰）'
-                : '零账号零广告 · SQLite 持久化'}
+                ? '独立进度 · 自动保存'
+                : '本地持久化 · 免登录'}
             </span>
           </div>
-          <h1 className="hero-title">学习数据看板与本地偏好设置</h1>
+          <h1 className="hero-title">学习看板与偏好设置</h1>
           <p className="hero-desc">
             {browserMode
-              ? `实时汇总六级大纲词库（${totalWords} 词）的掌握分布、SM-2 遗忘曲线复习排期与实战轨迹，随时调整每日背词目标与口音偏好。`
-              : `实时汇总六级大纲词库（${totalWords} 词）的掌握分布、SM-2 遗忘曲线复习排期与实战轨迹，并统一管理本地偏好与开发者扩展。`}
+              ? `实时汇总六级大纲词库（${totalWords} 词）的掌握分布、记忆曲线复习排期与实战轨迹，随时调整每日目标与口音偏好。`
+              : `实时汇总六级大纲词库（${totalWords} 词）的掌握分布、记忆曲线复习排期与实战轨迹，并统一管理偏好与开发者扩展。`}
           </p>
         </div>
 
@@ -304,7 +304,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
               <div className="stats-section-head">
                 <div>
                   <h2 className="section-subtitle">遗忘曲线近期复习排期</h2>
-                  <p className="muted-text">按 SM-2 下次复习时间从近到远排序</p>
+                  <p className="muted-text">按记忆曲线下次复习时间从近到远排序</p>
                 </div>
                 <button
                   type="button"
@@ -407,7 +407,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
                   免登录本地保存，调整后立即同步至背词队列与发音设置。
                 </p>
               </div>
-              <span className="pill pill--sage">免登录本地存储</span>
+              <span className="pill pill--sage">自动保存</span>
             </div>
 
             <div className="llm-config-grid">

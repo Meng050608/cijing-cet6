@@ -267,7 +267,7 @@ export default function LearnPage({
         onSummaryUpdate(updated.summary);
       }
       setPlanNotice(
-        `${browserMode ? '已保存至本机浏览器' : '已保存至本地 SQLite'}：${updated.learnerName} · 每日目标 ${updated.dailyGoal} 词`
+        `学习计划已更新：${updated.learnerName} · 每日目标 ${updated.dailyGoal} 词`
       );
       if (parsedGoal !== dailyGoal) {
         loadQueue({ mode: queueMode, topic: selectedTopic, limit: parsedGoal });
@@ -1154,11 +1154,9 @@ export default function LearnPage({
             <form className="plan-form-card" onSubmit={handlePlanSubmit} noValidate>
               <div className="plan-form-card__head">
                 <div>
-                  <h2>本地学习计划设置</h2>
+                  <h2>学习计划设置</h2>
                   <p className="muted-text">
-                    {browserMode
-                      ? '保存在本机浏览器本地存储，免登录零打扰'
-                      : '保存在本地 SQLite 配置表，免登录零打扰'}
+                    修改后自动保存，立即同步到今日背词与发音设置
                   </p>
                 </div>
               </div>

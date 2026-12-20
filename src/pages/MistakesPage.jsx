@@ -190,7 +190,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
       setActionNotice(
         promoteMastered
           ? `已将「${selectedWord.word}」标记为攻克掌握（移出待攻克队列，并写入本地重练记录 #${data.sessionId}）`
-          : `已完成「${selectedWord.word}」一轮辨析巩固，SM-2 下次复习间隔已延长`
+          : `已完成「${selectedWord.word}」一轮辨析巩固，下次复习间隔已延长`
       );
       await loadMistakes({ nextScope: scope, nextSort: sort, nextTopic: topic, nextSearch: search });
     } catch (err) {
@@ -474,7 +474,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
               <div className="card toolbar-card toolbar-card--compact">
                 <strong>错词易混辨析专项重练（共 {retryItems.length} 题）</strong>
                 <p className="muted-text" style={{ margin: '4px 0 0' }}>
-                  每道题将目标错词与其高频易混词放在同一六级语境中对比辨析，全部答对即可一键攻克并推进 SM-2 记忆曲线。
+                  每道题将目标错词与其高频易混词放在同一六级语境中对比辨析，全部答对即可一键攻克并延长记忆曲线间隔。
                 </p>
               </div>
 
@@ -885,7 +885,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                                       disabled={resolvingSingle}
                                       onClick={() => handleSingleResolve(false)}
                                     >
-                                      仅推进一轮 SM-2 复习
+                                      继续按记忆曲线巩固
                                     </button>
                                   </div>
                                 ) : null}

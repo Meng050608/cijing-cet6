@@ -262,7 +262,7 @@ export default function WordCatalogPanel({
       setWords((prev) => prev.map((w) => (w.id === result.word.id ? result.word : w)));
       const ratingLabel = rating === 'know' ? '认识' : rating === 'fuzzy' ? '模糊' : '忘记';
       setFeedback(
-        `${browserMode ? '已保存' : '已写入 SQLite'} · ${result.word.word}（${ratingLabel}）· 熟练度 ${result.sm2.previousFamiliarity}% → ${result.sm2.nextFamiliarity}% · 下次复习：${result.sm2.nextReviewLabel}`
+        `已记录 · ${result.word.word}（${ratingLabel}）· 熟练度 ${result.sm2.previousFamiliarity}% → ${result.sm2.nextFamiliarity}% · 下次复习：${result.sm2.nextReviewLabel}`
       );
       if (onReviewSuccess) {
         onReviewSuccess(result.summary);
@@ -406,9 +406,11 @@ export default function WordCatalogPanel({
               </strong>
             </div>
             <div className="sm2-dossier__item">
-              <span>间隔 / 系数 EF</span>
+              <span>复习间隔</span>
               <strong>
-                {activeWord.progress?.intervalDays ?? 0} 天 · {(activeWord.progress?.easeFactor ?? 2.5).toFixed(2)}
+                {(activeWord.progress?.intervalDays ?? 0) > 0
+                  ? `${activeWord.progress.intervalDays} 天`
+                  : '尚未开始'}
               </strong>
             </div>
             <div className="sm2-dossier__item">

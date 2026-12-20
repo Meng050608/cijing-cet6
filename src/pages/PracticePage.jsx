@@ -843,7 +843,7 @@ export default function PracticePage({
                     </h2>
                     <p className="hero-desc">
                       {quizReport.wrongCount === 0
-                        ? '全对通关！所有命中的单词已按 SM-2 算法延长下次复习间隔。'
+                        ? '全对通关！所有答对的单词已按记忆曲线延长下次复习间隔。'
                         : `答对的 ${quizReport.score} 词已推进记忆曲线；答错的 ${quizReport.wrongCount} 词已自动记入错词本（错误次数 +1）并安排 10 分钟内回炉巩固。`}
                     </p>
                   </div>
@@ -1382,7 +1382,7 @@ export default function PracticePage({
                           ? 'MCP 智能体调用生成'
                           : currentPassage.aiSource === 'llm'
                             ? '标准大模型兼容接口生成'
-                            : '内置免 Key 引擎编织'}
+                            : 'AI 语境编织'}
                       </span>
                       <span className="muted-text">
                         记录 #{currentPassage.id} · {formatShortTime(currentPassage.createdAt)}
@@ -1578,7 +1578,7 @@ export default function PracticePage({
               <span className="pill pill--neutral">暂无历史记录</span>
               <h3>还没有保存过语境测验或串词短文</h3>
               <p className="muted-text">
-                完成一次语境填空交卷或生成一篇六级微短文，记录便会自动写入本地存储。
+                完成一次语境填空交卷或生成一篇六级微短文，记录就会自动保存在这里。
               </p>
               <div className="empty-actions">
                 <button
@@ -1626,7 +1626,7 @@ export default function PracticePage({
                             ? 'MCP 智能体生成'
                             : s.aiSource === 'llm'
                               ? '兼容大模型'
-                              : '内置免 Key 引擎'}{' '}
+                              : 'AI 语境编织'}{' '}
                           · {s.total} 词
                         </span>
                       ) : (
