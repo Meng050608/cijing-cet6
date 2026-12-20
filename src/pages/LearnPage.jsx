@@ -774,7 +774,7 @@ export default function LearnPage({
                     切{accent === 'us' ? '英音' : '美音'}
                   </button>
                   <span className="study-fam-mini">
-                    {currentWord.isCustom ? '超纲自选 · ' : ''}熟练 {currentWord.progress?.familiarity ?? 0}%
+                    熟练 {currentWord.progress?.familiarity ?? 0}%
                   </span>
                 </div>
               </div>

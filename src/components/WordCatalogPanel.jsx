@@ -40,12 +40,6 @@ const POS_FILTERS = [
   { key: 'adv.', label: '副词 adv.' },
 ];
 
-const CEFR_FILTERS = [
-  { key: 'all', label: '全部词频' },
-  { key: '六级高频', label: '六级高频' },
-  { key: '六级大纲', label: '六级大纲' },
-];
-
 export default function WordCatalogPanel({
   accent,
   onToggleAccent,
@@ -61,7 +55,6 @@ export default function WordCatalogPanel({
   const [selectedTopic, setSelectedTopic] = useState('全部');
   const [statusFilter, setStatusFilter] = useState('all');
   const [posFilter, setPosFilter] = useState('all');
-  const [cefrFilter, setCefrFilter] = useState('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [activeId, setActiveId] = useState(null);
@@ -84,7 +77,7 @@ export default function WordCatalogPanel({
     nextSearch = search,
     nextTopic = selectedTopic,
     nextStatus = statusFilter,
-    { append = false, offset = 0, pos = posFilter, cefr = cefrFilter } = {}
+    { append = false, offset = 0, pos = posFilter } = {}
   ) {
     if (append) {
       setLoadingMore(true);
@@ -99,7 +92,6 @@ export default function WordCatalogPanel({
           topic: nextTopic,
           status: nextStatus,
           pos,
-          cefr,
           limit: PAGE_SIZE,
           offset,
         }),
@@ -154,7 +146,6 @@ export default function WordCatalogPanel({
   const activeFilterCount =
     (selectedTopic !== '全部' ? 1 : 0) +
     (posFilter !== 'all' ? 1 : 0) +
-    (cefrFilter !== 'all' ? 1 : 0) +
     (statusFilter !== 'all' ? 1 : 0);
   const activeStatusLabel =
     STATUS_FILTERS.find((s) => s.key === statusFilter)?.label || '全部状态';
@@ -575,7 +566,6 @@ export default function WordCatalogPanel({
               当前筛选：
               {selectedTopic !== '全部' ? ` ${selectedTopic}` : ''}
               {posFilter !== 'all' ? ` · ${activePosLabel}` : ''}
-              {cefrFilter !== 'all' ? ` · ${cefrFilter}` : ''}
               {statusFilter !== 'all' ? ` · ${activeStatusLabel}` : ''}
             </span>
             <button
@@ -584,9 +574,8 @@ export default function WordCatalogPanel({
               onClick={() => {
                 setSelectedTopic('全部');
                 setPosFilter('all');
-                setCefrFilter('all');
                 setStatusFilter('all');
-                loadWords(search, '全部', 'all', { pos: 'all', cefr: 'all' });
+                loadWords(search, '全部', 'all', { pos: 'all' });
               }}
             >
               清空筛选
@@ -629,25 +618,6 @@ export default function WordCatalogPanel({
                     }}
                   >
                     {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="filter-group-block">
-              <span className="filter-group-label">大纲词频</span>
-              <div className="topic-row" role="tablist" aria-label="大纲词频筛选">
-                {CEFR_FILTERS.map((c) => (
-                  <button
-                    key={c.key}
-                    type="button"
-                    className={`chip ${cefrFilter === c.key ? 'chip--active' : ''}`}
-                    onClick={() => {
-                      setCefrFilter(c.key);
-                      loadWords(search, selectedTopic, statusFilter, { cefr: c.key });
-                    }}
-                  >
-                    {c.label}
                   </button>
                 ))}
               </div>
@@ -752,9 +722,8 @@ export default function WordCatalogPanel({
               setSearch('');
               setSelectedTopic('全部');
               setPosFilter('all');
-              setCefrFilter('all');
               setStatusFilter('all');
-              loadWords('', '全部', 'all', { pos: 'all', cefr: 'all' });
+              loadWords('', '全部', 'all', { pos: 'all' });
             }}
           >
             重置筛选条件
