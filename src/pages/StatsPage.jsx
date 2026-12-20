@@ -10,16 +10,18 @@ import { STATUS_META, formatShortTime } from '../utils/speech.js';
 
 const SESSION_TYPE_META = {
   quiz: { label: '语境填空', pill: 'pill--sage' },
-  passage: { label: 'AI 串词微短文', pill: 'pill--amber' },
+  passage: { label: 'AI 串词', pill: 'pill--amber' },
   mistake_retry: { label: '错词重练', pill: 'pill--danger' },
 };
 
 export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
+  // 子页视图：hub（一屏看板主页） | schedule（复习排期） | trail（最近练习轨迹） | settings（学习偏好设置） | dev（本地开发者与 MCP 扩展）
+  const [view, setView] = useState('hub');
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [dashboard, setDashboard] = useState(null);
 
-  // 本地偏好与可选标准大模型兼容接口表单
   const [learnerName, setLearnerName] = useState(summary?.learnerName || '六级备考同学');
   const [dailyGoal, setDailyGoal] = useState(String(summary?.dailyGoal || 10));
   const [accent, setAccent] = useState(summary?.accent || 'us');
@@ -34,6 +36,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
   const [saveSuccess, setSaveSuccess] = useState('');
   const [mcpCopied, setMcpCopied] = useState(false);
   const browserMode = isBrowserStandaloneMode();
+
   const onSummaryUpdateRef = useRef(onSummaryUpdate);
   useEffect(() => {
     onSummaryUpdateRef.current = onSummaryUpdate;
@@ -70,6 +73,13 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  function goView(nextView) {
+    setSaveError('');
+    setSaveSuccess('');
+    setView(nextView);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
 
   async function handleSaveSettings(e, clearKey = false) {
     if (e) e.preventDefault();
@@ -115,13 +125,9 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
       });
       setHasApiKey(Boolean(data.hasApiKey));
       setLlmApiKey('');
-        setSaveSuccess(
-          clearKey
-            ? '已清除本地接口密钥并更新配置'
-            : browserMode
-              ? '学习偏好已保存至本机浏览器'
-              : '学习偏好与接口配置已保存'
-        );
+      setSaveSuccess(
+        clearKey ? '已清除本地接口密钥并更新配置' : '学习偏好已保存'
+      );
       if (data.summary && onSummaryUpdate) {
         onSummaryUpdate(data.summary);
       }
@@ -138,147 +144,485 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
   const studiedWords = s.studiedWords ?? 0;
   const masteredWords = s.mastered ?? 0;
   const avgFamiliarity = s.avgFamiliarity ?? 0;
+  const activeMistakes = s.activeMistakeCount ?? s.mistakeCount ?? 0;
   const sessionStats = dashboard?.sessionStats || {
     totalQuizzes: 0,
     totalPassages: 0,
     totalMistakeRetries: 0,
     avgQuizAccuracy: 0,
   };
+  const totalPracticeCount =
+    sessionStats.totalQuizzes + sessionStats.totalPassages + sessionStats.totalMistakeRetries;
   const studyPercent = totalWords > 0 ? Math.round((studiedWords / totalWords) * 100) : 0;
+  const upcomingReviews = dashboard?.upcomingReviews || [];
+  const recentSessions = dashboard?.recentSessions || [];
 
-  return (
-    <section className="page-section">
-      {/* 顶部横幅 */}
-      <div className="hero-banner">
-        <div>
-          <div className="hero-badges">
-            <span className="pill pill--sage">{s.learnerName || '六级备考同学'} · 本地学习空间</span>
-            <span className="pill pill--neutral">
-              {browserMode
-                ? '独立进度 · 自动保存'
-                : '本地持久化 · 免登录'}
-            </span>
-          </div>
-          <h1 className="hero-title">学习看板与偏好设置</h1>
-          <p className="hero-desc">
-            {browserMode
-              ? `实时汇总六级大纲词库（${totalWords} 词）的掌握分布、记忆曲线复习排期与实战轨迹，随时调整每日目标与口音偏好。`
-              : `实时汇总六级大纲词库（${totalWords} 词）的掌握分布、记忆曲线复习排期与实战轨迹，并统一管理偏好与开发者扩展。`}
-          </p>
-        </div>
-
-        <div className="metric-strip">
-          <div className="metric-box">
-            <span className="metric-box__label">六级词库覆盖</span>
-            <strong className="metric-box__value">
-              {studiedWords} / {totalWords}（{studyPercent}%）
-            </strong>
-          </div>
-          <div className="metric-box">
-            <span className="metric-box__label">已稳固掌握</span>
-            <strong className="metric-box__value">{masteredWords} 词</strong>
-          </div>
-          <div className="metric-box">
-            <span className="metric-box__label">语境测验正确率</span>
-            <strong className="metric-box__value metric-box__value--amber">
-              {sessionStats.totalQuizzes > 0 ? `${sessionStats.avgQuizAccuracy}%` : '待首测'}
-            </strong>
-          </div>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="card state-card">
-          <div className="spinner" />
-          <p>正在汇总学习数据与话题掌握分布...</p>
-        </div>
-      ) : error ? (
-        <div className="card state-card state-card--error">
-          <h3>学习看板加载失败</h3>
-          <p>{error}</p>
-          <button type="button" className="btn btn--primary" onClick={loadAll}>
-            重新加载看板
+  // ==================== 子页 1：记忆曲线复习排期 ====================
+  if (view === 'schedule') {
+    return (
+      <section className="subpage-shell">
+        <div className="subpage-topbar">
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => goView('hub')}>
+            ← 返回看板
+          </button>
+          <h2 className="subpage-topbar__title">复习排期（{upcomingReviews.length}）</h2>
+          <button
+            type="button"
+            className="btn btn--sm btn--subtle"
+            onClick={() => onNavigate && onNavigate('learn')}
+          >
+            去背词 →
           </button>
         </div>
-      ) : (
-        <div className="practice-stack">
-          {/* 4 项关键总览数字条 */}
-          <div className="stats-kpi-grid">
-            <div className="card stats-kpi-card">
-              <span className="muted-text">今日打卡进度</span>
-              <strong>
-                {s.reviewedToday ?? 0} / {s.dailyGoal ?? 10} 词
-              </strong>
-              <small className="muted-text">到期复习待办：{s.dueCount ?? 0} 词</small>
+
+        <div className="card stats-section-card">
+          <p className="muted-text" style={{ margin: '0 0 10px' }}>
+            按记忆曲线下次复习时间从近到远排序
+          </p>
+          {upcomingReviews.length === 0 ? (
+            <div className="stats-empty-inline">
+              <p className="muted-text">尚未产生已学单词排期，前往「背词」开启首轮记忆曲线吧。</p>
             </div>
-            <div className="card stats-kpi-card">
-              <span className="muted-text">已学词平均熟练度</span>
-              <strong className="text-sage">{avgFamiliarity}%</strong>
-              <small className="muted-text">
-                学习中 {s.learning ?? 0} · 模糊 {s.fuzzy ?? 0} · 已掌握 {s.mastered ?? 0}
-              </small>
+          ) : (
+            <div className="upcoming-list">
+              {upcomingReviews.map((item) => {
+                const st = STATUS_META[item.status] || STATUS_META.learning;
+                return (
+                  <div key={item.id} className="upcoming-item">
+                    <div>
+                      <strong>{item.word}</strong>{' '}
+                      <span className="muted-text">{item.meaningZh}</span>
+                    </div>
+                    <div className="upcoming-item__meta">
+                      <span className={`status-tag status-tag--${st.tone}`}>
+                        {st.label} {item.familiarity}%
+                      </span>
+                      <span className="muted-text" style={{ fontSize: 12 }}>
+                        {item.isDue ? '已到期' : formatShortTime(item.nextReviewAt)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <div className="card stats-kpi-card">
-              <span className="muted-text">实战与串词累计</span>
-              <strong>
-                {sessionStats.totalQuizzes + sessionStats.totalPassages + sessionStats.totalMistakeRetries} 次
-              </strong>
-              <small className="muted-text">
-                填空 {sessionStats.totalQuizzes} · 短文 {sessionStats.totalPassages} · 错词重练 {sessionStats.totalMistakeRetries}
-              </small>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  // ==================== 子页 2：最近练习轨迹 ====================
+  if (view === 'trail') {
+    return (
+      <section className="subpage-shell">
+        <div className="subpage-topbar">
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => goView('hub')}>
+            ← 返回看板
+          </button>
+          <h2 className="subpage-topbar__title">最近练习轨迹（{totalPracticeCount}）</h2>
+          <button
+            type="button"
+            className="btn btn--sm btn--subtle"
+            onClick={() => onNavigate && onNavigate('practice')}
+          >
+            去实战 →
+          </button>
+        </div>
+
+        <div className="card stats-section-card">
+          <div className="compact-mini-stats" style={{ marginBottom: 12 }}>
+            <div className="compact-mini-stat">
+              <span>语境填空</span>
+              <strong>{sessionStats.totalQuizzes} 次</strong>
             </div>
-            <div className="card stats-kpi-card">
-              <span className="muted-text">当前待攻克错词</span>
-              <strong style={{ color: 'var(--danger)' }}>
-                {s.activeMistakeCount ?? s.mistakeCount ?? 0} 词
-              </strong>
-              <button
-                type="button"
-                className="btn btn--sm btn--ghost"
-                style={{ alignSelf: 'flex-start', marginTop: 4 }}
-                onClick={() => onNavigate && onNavigate('mistakes')}
-              >
-                前往错词教练 →
-              </button>
+            <div className="compact-mini-stat">
+              <span>AI 串词</span>
+              <strong>{sessionStats.totalPassages} 篇</strong>
+            </div>
+            <div className="compact-mini-stat">
+              <span>错词重练</span>
+              <strong>{sessionStats.totalMistakeRetries} 次</strong>
             </div>
           </div>
 
-          {/* 六大六级话题掌握分布可视化 */}
-          <div className="card stats-section-card">
-            <div className="stats-section-head">
-              <div>
-                <h2 className="section-subtitle">六大话题掌握分布</h2>
-                <p className="muted-text">已掌握 · 学习中 · 模糊 · 未学</p>
+          {recentSessions.length === 0 ? (
+            <div className="stats-empty-inline">
+              <p className="muted-text">还没有练习记录，去完成一次语境填空或生成微短文吧。</p>
+            </div>
+          ) : (
+            <div className="upcoming-list">
+              {recentSessions.map((item) => {
+                const meta = SESSION_TYPE_META[item.sessionType] || {
+                  label: '练习',
+                  pill: 'pill--neutral',
+                };
+                return (
+                  <div key={item.id} className="upcoming-item">
+                    <div>
+                      <span className={`pill ${meta.pill}`} style={{ marginRight: 6 }}>
+                        {meta.label}
+                      </span>
+                      <strong>{item.topic}</strong>
+                    </div>
+                    <div className="upcoming-item__meta">
+                      <span>
+                        {item.sessionType === 'passage'
+                          ? `${item.total} 词`
+                          : `${item.score}/${item.total}`}
+                      </span>
+                      <span className="muted-text" style={{ fontSize: 12 }}>
+                        {formatShortTime(item.createdAt)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  // ==================== 子页 3：学习偏好设置（干净只留 3 项学生设置） ====================
+  if (view === 'settings') {
+    return (
+      <section className="subpage-shell">
+        <div className="subpage-topbar">
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => goView('hub')}>
+            ← 返回看板
+          </button>
+          <h2 className="subpage-topbar__title">学习偏好设置</h2>
+          <span style={{ width: 64 }} />
+        </div>
+
+        <form className="card stats-section-card" onSubmit={(e) => handleSaveSettings(e, false)}>
+          <div className="stats-section-head">
+            <div>
+              <h3 className="section-subtitle">个人背词设置</h3>
+              <p className="muted-text">修改后自动保存，立即同步至背词队列与发音设置。</p>
+            </div>
+            <span className="pill pill--sage">自动保存</span>
+          </div>
+
+          <div className="llm-config-grid">
+            <label className="plan-field">
+              <span>学习称呼（1–20 字符）</span>
+              <input
+                type="text"
+                className="text-input"
+                maxLength={20}
+                value={learnerName}
+                onChange={(e) => setLearnerName(e.target.value)}
+              />
+            </label>
+
+            <label className="plan-field">
+              <span>每日背词目标（5–30 词）</span>
+              <input
+                type="number"
+                className="text-input"
+                min={5}
+                max={30}
+                value={dailyGoal}
+                onChange={(e) => setDailyGoal(e.target.value)}
+              />
+            </label>
+
+            <label className="plan-field">
+              <span>默认朗读口音</span>
+              <select
+                className="text-input"
+                value={accent}
+                onChange={(e) => setAccent(e.target.value)}
+              >
+                <option value="us">美式发音（en-US）</option>
+                <option value="uk">英式发音（en-GB）</option>
+              </select>
+            </label>
+          </div>
+
+          {saveError ? <p className="form-error-text">{saveError}</p> : null}
+          {saveSuccess ? <p className="form-ok-text">{saveSuccess}</p> : null}
+
+          <div className="llm-config-actions" style={{ marginTop: 14 }}>
+            <button type="submit" className="btn btn--primary" disabled={saving}>
+              {saving ? '保存中...' : '保存学习偏好'}
+            </button>
+            {browserMode ? (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => {
+                  const freshSummary = resetBrowserDemoData();
+                  if (onSummaryUpdate) onSummaryUpdate(freshSummary);
+                  setSaveSuccess('已重置本机进度，可重新体验首学流程');
+                  loadAll();
+                }}
+              >
+                重置本机进度
+              </button>
+            ) : null}
+          </div>
+        </form>
+      </section>
+    );
+  }
+
+  // ==================== 子页 4：本地开发者与 MCP 协议扩展（仅本地全栈模式可进） ====================
+  if (view === 'dev' && !browserMode) {
+    return (
+      <section className="subpage-shell">
+        <div className="subpage-topbar">
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => goView('hub')}>
+            ← 返回看板
+          </button>
+          <h2 className="subpage-topbar__title">开发者与 MCP 扩展</h2>
+          <button type="button" className="btn btn--sm btn--subtle" onClick={loadAll}>
+            同步数据
+          </button>
+        </div>
+
+        <div className="card stats-section-card">
+          <div className="stats-section-head">
+            <div>
+              <div className="hero-badges">
+                <span className="pill pill--sage">
+                  {dashboard?.mcpStatus?.enabled ? 'MCP Server 已就绪' : 'MCP 检测中'}
+                </span>
+                <span className="pill pill--neutral">
+                  共享库：{dashboard?.mcpStatus?.dbFile || 'data/cijing.db'}
+                </span>
+                <span className="pill pill--amber">
+                  MCP 短文：{dashboard?.mcpStatus?.mcpSessionsCount ?? 0} 篇
+                </span>
               </div>
-              <button type="button" className="btn btn--sm btn--ghost" onClick={loadAll}>
-                刷新数据
+              <h3 className="section-subtitle" style={{ marginTop: 8 }}>
+                MCP 智能体协议接入
+              </h3>
+              <p className="muted-text">
+                通过 stdio MCP 暴露 5 个受控学习工具与 2 个只读资源，与网页端共享同一 SQLite 数据库。
+              </p>
+            </div>
+          </div>
+
+          <div className="mcp-two-col">
+            <div>
+              <strong className="mcp-col-title">受控业务工具（5 Tools）</strong>
+              <ul className="milestone-list">
+                {(dashboard?.mcpStatus?.readyTools || []).map((tool) => (
+                  <li key={tool}>{tool}</li>
+                ))}
+              </ul>
+              {(dashboard?.mcpStatus?.resources || []).length > 0 ? (
+                <>
+                  <strong className="mcp-col-title" style={{ marginTop: 12 }}>
+                    只读资源（2 Resources）
+                  </strong>
+                  <ul className="milestone-list">
+                    {dashboard.mcpStatus.resources.map((resItem) => (
+                      <li key={resItem}>{resItem}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </div>
+
+            <div className="mcp-config-box">
+              <div className="mcp-config-box__head">
+                <strong>标准 MCP 客户端接入配置（stdio）</strong>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--primary"
+                  onClick={() => {
+                    const text = dashboard?.mcpStatus?.clientConfigJson || '';
+                    if (text && navigator.clipboard?.writeText) {
+                      navigator.clipboard.writeText(text).then(() => {
+                        setMcpCopied(true);
+                        setTimeout(() => setMcpCopied(false), 2200);
+                      });
+                    }
+                  }}
+                >
+                  {mcpCopied ? '已复制 JSON！' : '复制配置 JSON'}
+                </button>
+              </div>
+              <pre className="mcp-config-pre">{dashboard?.mcpStatus?.clientConfigJson || ''}</pre>
+              <p className="muted-text" style={{ margin: 0, fontSize: 12.5 }}>
+                终端一键实测：<code>{dashboard?.mcpStatus?.verifyCommand || 'npm run mcp:verify'}</code>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <form className="card stats-section-card" onSubmit={(e) => handleSaveSettings(e, false)}>
+          <div className="stats-section-head">
+            <div>
+              <h3 className="section-subtitle">可选外部大模型兼容接口</h3>
+              <p className="muted-text">默认免 Key 离线运行；密钥仅存本机，绝不明文回传。</p>
+            </div>
+            <span className={`pill ${hasApiKey ? 'pill--sage' : 'pill--neutral'}`}>
+              {hasApiKey ? '已存本地密钥' : '内置引擎'}
+            </span>
+          </div>
+
+          <div className="llm-config-grid">
+            <label className="plan-field">
+              <span>默认 AI 引擎</span>
+              <select
+                className="text-input"
+                value={aiMode}
+                onChange={(e) => setAiMode(e.target.value)}
+              >
+                <option value="builtin">内置离线引擎（推荐）</option>
+                <option value="custom_llm">标准大模型兼容接口</option>
+              </select>
+            </label>
+            <label className="plan-field">
+              <span>兼容接口地址（Base URL）</span>
+              <input
+                type="url"
+                className="text-input"
+                placeholder="https://api.example.com/v1"
+                value={llmBaseUrl}
+                onChange={(e) => setLlmBaseUrl(e.target.value)}
+              />
+            </label>
+            <label className="plan-field">
+              <span>模型名称（Model）</span>
+              <input
+                type="text"
+                className="text-input"
+                placeholder="例如 chat-model"
+                value={llmModel}
+                onChange={(e) => setLlmModel(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="llm-config-grid" style={{ marginTop: 12 }}>
+            <label className="plan-field">
+              <span>接口密钥（API Key）</span>
+              <input
+                type="password"
+                className="text-input"
+                placeholder={hasApiKey ? '已保存密钥，留空不变' : '留空则用内置引擎'}
+                value={llmApiKey}
+                onChange={(e) => setLlmApiKey(e.target.value)}
+              />
+            </label>
+          </div>
+
+          {saveError ? <p className="form-error-text">{saveError}</p> : null}
+          {saveSuccess ? <p className="form-ok-text">{saveSuccess}</p> : null}
+
+          <div className="llm-config-actions" style={{ marginTop: 14 }}>
+            <button type="submit" className="btn btn--primary" disabled={saving}>
+              {saving ? '保存中...' : '保存接口配置'}
+            </button>
+            {hasApiKey ? (
+              <button
+                type="button"
+                className="btn btn--danger-soft"
+                disabled={saving}
+                onClick={(e) => handleSaveSettings(e, true)}
+              >
+                清除已存密钥
+              </button>
+            ) : null}
+          </div>
+        </form>
+      </section>
+    );
+  }
+
+  // ==================== 主页：一屏极简学习看板（核心总览 + 独立子页入口） ====================
+  return (
+    <section className="page-hub-stack">
+      <div className="compact-hub-card">
+        <div className="compact-hub-head">
+          <div>
+            <h1 className="compact-hub-title">{s.learnerName || '六级备考同学'} · 看板</h1>
+            <p className="compact-hub-sub">
+              {browserMode ? '独立进度 · 自动保存' : '本地持久化 · 免登录'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn--sm btn--subtle"
+            onClick={() => goView('settings')}
+          >
+            学习设置
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="state-card" style={{ padding: 20 }}>
+            <div className="spinner" />
+            <p>正在汇总学习数据...</p>
+          </div>
+        ) : error ? (
+          <div className="state-card state-card--error" style={{ padding: 20 }}>
+            <p>{error}</p>
+            <button type="button" className="btn btn--sm btn--primary" onClick={loadAll}>
+              重试
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="compact-kpi-2x2">
+              <div className="compact-kpi-tile">
+                <span>今日打卡</span>
+                <strong>
+                  {s.reviewedToday ?? 0} / {s.dailyGoal ?? 10}
+                </strong>
+                <small>到期复习 {s.dueCount ?? 0} 词</small>
+              </div>
+              <div className="compact-kpi-tile">
+                <span>词库覆盖</span>
+                <strong>
+                  {studiedWords}/{totalWords}
+                </strong>
+                <small>已掌握 {masteredWords} 词 ({studyPercent}%)</small>
+              </div>
+              <div className="compact-kpi-tile">
+                <span>平均熟练度</span>
+                <strong className="text-sage">{avgFamiliarity}%</strong>
+                <small>
+                  测验正确率{' '}
+                  {sessionStats.totalQuizzes > 0 ? `${sessionStats.avgQuizAccuracy}%` : '待首测'}
+                </small>
+              </div>
+              <button
+                type="button"
+                className="compact-kpi-tile"
+                style={{ textAlign: 'left', cursor: 'pointer' }}
+                onClick={() => onNavigate && onNavigate('mistakes')}
+              >
+                <span>待攻克错词</span>
+                <strong style={{ color: activeMistakes > 0 ? 'var(--danger)' : undefined }}>
+                  {activeMistakes} 词
+                </strong>
+                <small style={{ color: 'var(--brand)' }}>前往错词教练 →</small>
               </button>
             </div>
 
-            <div className="topic-chart-list">
+            {/* 紧凑六大话题掌握进度 */}
+            <div className="topic-compact-list" style={{ marginTop: 4 }}>
               {(dashboard?.topicBreakdown || []).map((row) => {
                 const total = row.total || 1;
                 const pMastered = (row.mastered / total) * 100;
                 const pLearning = (row.learning / total) * 100;
                 const pFuzzy = (row.fuzzy / total) * 100;
                 return (
-                  <div key={row.topic} className="topic-chart-row">
-                    <div className="topic-chart-row__head">
-                      <div>
-                        <strong>{row.topic}</strong>
-                        <span className="muted-text">
-                          {' '}
-                          · 已学 {row.studied}/{row.total} · 平均熟练度 {row.avgFamiliarity}%
-                        </span>
-                      </div>
-                      <div className="topic-chart-row__tags">
-                        {row.activeMistakes > 0 ? (
-                          <span className="pill pill--danger">待攻克 {row.activeMistakes}</span>
-                        ) : null}
-                        <span className="muted-text">已掌握 {row.mastered}</span>
-                      </div>
+                  <div key={row.topic} className="topic-compact-row">
+                    <div className="topic-compact-row__head">
+                      <strong>{row.topic}</strong>
+                      <span className="muted-text">
+                        已学 {row.studied}/{row.total} · 掌握 {row.mastered}
+                      </span>
                     </div>
-                    <div className="topic-stacked-bar" aria-hidden="true">
+                    <div className="topic-compact-bar" aria-hidden="true">
                       <span
                         className="topic-stacked-seg topic-stacked-seg--mastered"
                         style={{ width: `${pMastered}%` }}
@@ -296,355 +640,47 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
                 );
               })}
             </div>
+          </>
+        )}
+      </div>
+
+      {/* 独立子页入口（点进去看长列表或设置，首页绝不臃肿） */}
+      <div className="hub-entry-list">
+        <button type="button" className="hub-entry-row" onClick={() => goView('schedule')}>
+          <div className="hub-entry-row__left">
+            <strong>记忆曲线复习排期</strong>
+            <span>按到期时间查看即将复习的六级词汇</span>
           </div>
-
-          {/* 两栏：近期复习排期 + 最近学习轨迹 */}
-          <div className="stats-two-col">
-            <div className="card stats-section-card">
-              <div className="stats-section-head">
-                <div>
-                  <h2 className="section-subtitle">遗忘曲线近期复习排期</h2>
-                  <p className="muted-text">按记忆曲线下次复习时间从近到远排序</p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn--sm btn--subtle"
-                  onClick={() => onNavigate && onNavigate('learn')}
-                >
-                  去背词 →
-                </button>
-              </div>
-
-              {(dashboard?.upcomingReviews || []).length === 0 ? (
-                <div className="stats-empty-inline">
-                  <p className="muted-text">尚未产生已学单词排期，前往「今日背词」开启首轮记忆曲线吧。</p>
-                </div>
-              ) : (
-                <div className="upcoming-list">
-                  {dashboard.upcomingReviews.map((w) => {
-                    const st = STATUS_META[w.status] || STATUS_META.learning;
-                    return (
-                      <div key={w.id} className="upcoming-item">
-                        <div>
-                          <strong>{w.word}</strong>
-                          <span className="muted-text">
-                            {' '}
-                            {w.pos} {w.meaningZh}
-                          </span>
-                        </div>
-                        <div className="upcoming-item__meta">
-                          <span className={`status-tag status-tag--${st.tone}`}>
-                            {st.label} {w.familiarity}%
-                          </span>
-                          <span className={w.isDue ? 'pill pill--amber' : 'muted-text'}>
-                            {w.isDue ? '已到期' : formatShortTime(w.nextReviewAt)}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="card stats-section-card">
-              <div className="stats-section-head">
-                <div>
-                  <h2 className="section-subtitle">最近练习轨迹</h2>
-                  <p className="muted-text">语境填空、串词短文与错词重练记录</p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn--sm btn--subtle"
-                  onClick={() => onNavigate && onNavigate('practice')}
-                >
-                  去实战 →
-                </button>
-              </div>
-
-              {(dashboard?.recentSessions || []).length === 0 ? (
-                <div className="stats-empty-inline">
-                  <p className="muted-text">暂无实战、串词或错词重练记录，完成一次测验或生成一篇微短文即可在此追踪。</p>
-                </div>
-              ) : (
-                <div className="upcoming-list">
-                  {dashboard.recentSessions.map((item) => {
-                    const meta = SESSION_TYPE_META[item.sessionType] || SESSION_TYPE_META.quiz;
-                    return (
-                      <div key={item.id} className="upcoming-item">
-                        <div>
-                          <div className="hero-badges">
-                            <span className={`pill ${meta.pill}`}>{meta.label}</span>
-                            <strong>{item.topic}</strong>
-                          </div>
-                          <p className="muted-text" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
-                            {item.words.slice(0, 5).join(' · ')}
-                            {item.words.length > 5 ? ` 等 ${item.words.length} 词` : ''}
-                          </p>
-                        </div>
-                        <div className="upcoming-item__meta">
-                          <strong>
-                            {item.sessionType === 'passage'
-                              ? `${item.total} 词`
-                              : `${item.score}/${item.total}`}
-                          </strong>
-                          <span className="muted-text">{formatShortTime(item.createdAt)}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+          <div className="hub-entry-row__right">
+            <span>{upcomingReviews.length} 词</span>
+            <span className="hub-entry-chevron">›</span>
           </div>
+        </button>
 
-          {/* 学习偏好设置（面向普通备考学生：清爽只留称呼、目标、口音） */}
-          <form className="card stats-section-card" onSubmit={(e) => handleSaveSettings(e, false)}>
-            <div className="stats-section-head">
-              <div>
-                <h2 className="section-subtitle">学习偏好设置</h2>
-                <p className="muted-text">
-                  免登录本地保存，调整后立即同步至背词队列与发音设置。
-                </p>
-              </div>
-              <span className="pill pill--sage">自动保存</span>
+        <button type="button" className="hub-entry-row" onClick={() => goView('trail')}>
+          <div className="hub-entry-row__left">
+            <strong>最近练习轨迹</strong>
+            <span>语境填空、AI 串词与错词重练累计记录</span>
+          </div>
+          <div className="hub-entry-row__right">
+            <span>{totalPracticeCount} 次</span>
+            <span className="hub-entry-chevron">›</span>
+          </div>
+        </button>
+
+        {!browserMode ? (
+          <button type="button" className="hub-entry-row" onClick={() => goView('dev')}>
+            <div className="hub-entry-row__left">
+              <strong>开发者与 MCP 协议扩展</strong>
+              <span>本地联调与答辩 B1 加分项演示入口</span>
             </div>
-
-            <div className="llm-config-grid">
-              <label className="plan-field">
-                <span>学习称呼（1–20 字符）</span>
-                <input
-                  type="text"
-                  className="text-input"
-                  maxLength={20}
-                  value={learnerName}
-                  onChange={(e) => setLearnerName(e.target.value)}
-                />
-              </label>
-
-              <label className="plan-field">
-                <span>每日背词目标（5–30 词）</span>
-                <input
-                  type="number"
-                  className="text-input"
-                  min={5}
-                  max={30}
-                  value={dailyGoal}
-                  onChange={(e) => setDailyGoal(e.target.value)}
-                />
-              </label>
-
-              <label className="plan-field">
-                <span>默认朗读口音</span>
-                <select
-                  className="text-input"
-                  value={accent}
-                  onChange={(e) => setAccent(e.target.value)}
-                >
-                  <option value="us">美式发音（en-US）</option>
-                  <option value="uk">英式发音（en-GB）</option>
-                </select>
-              </label>
+            <div className="hub-entry-row__right">
+              <span>{dashboard?.mcpStatus?.enabled ? '已就绪' : '检测中'}</span>
+              <span className="hub-entry-chevron">›</span>
             </div>
-
-            {saveError ? <p className="form-error-text">{saveError}</p> : null}
-            {saveSuccess ? <p className="form-ok-text">{saveSuccess}</p> : null}
-
-            <div className="llm-config-actions" style={{ marginTop: 14 }}>
-              <button type="submit" className="btn btn--primary" disabled={saving}>
-                {saving ? '保存中...' : '保存学习偏好'}
-              </button>
-              {browserMode ? (
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => {
-                    const freshSummary = resetBrowserDemoData();
-                    if (onSummaryUpdate) onSummaryUpdate(freshSummary);
-                    setSaveSuccess('已重置本机浏览器演示进度，可重新体验首学流程');
-                    loadAll();
-                  }}
-                >
-                  重置本机演示进度
-                </button>
-              ) : null}
-            </div>
-          </form>
-
-          {/* 开发者与 MCP 协议扩展抽屉（仅本地全栈模式可见且默认折叠，不干扰普通用户） */}
-          {!browserMode ? (
-            <details className="card stats-section-card dev-ext-drawer">
-              <summary className="dev-ext-drawer__summary">
-                <div>
-                  <strong>开发者与 MCP 协议扩展</strong>
-                  <span className="muted-text">本地联调 / 答辩演示 B1 加分项与可选外部接口时展开</span>
-                </div>
-                <span className="pill pill--sage">
-                  {dashboard?.mcpStatus?.enabled ? 'MCP Server 已就绪' : 'MCP 检测中'}
-                </span>
-              </summary>
-
-              <div className="dev-ext-drawer__body">
-                {/* 1. MCP 智能体接入与一键配置（B1 加分项） */}
-                <div className="dev-ext-section">
-                  <div className="stats-section-head">
-                    <div>
-                      <div className="hero-badges">
-                        <span className="pill pill--neutral">
-                          共享数据库：{dashboard?.mcpStatus?.dbFile || 'data/cijing.db'}
-                        </span>
-                        <span className="pill pill--amber">
-                          MCP 已写入短文：{dashboard?.mcpStatus?.mcpSessionsCount ?? 0} 篇
-                        </span>
-                      </div>
-                      <h3 className="section-subtitle" style={{ marginTop: 8 }}>
-                        MCP 智能体协议接入
-                      </h3>
-                      <p className="muted-text">
-                        本地运行时通过 stdio MCP 暴露 5 个受控学习工具与 2 个只读资源，与网页端实时共享 SQLite 数据库（不开放任意 SQL，不暴露密钥）。
-                      </p>
-                    </div>
-                    <button type="button" className="btn btn--sm btn--subtle" onClick={loadAll}>
-                      同步智能体写入数据
-                    </button>
-                  </div>
-
-                  <div className="mcp-two-col">
-                    <div>
-                      <strong className="mcp-col-title">受控业务工具（5 Tools）</strong>
-                      <ul className="milestone-list">
-                        {(dashboard?.mcpStatus?.readyTools || []).map((tool) => (
-                          <li key={tool}>{tool}</li>
-                        ))}
-                      </ul>
-
-                      {(dashboard?.mcpStatus?.resources || []).length > 0 ? (
-                        <>
-                          <strong className="mcp-col-title" style={{ marginTop: 12 }}>
-                            只读资源（2 Resources）
-                          </strong>
-                          <ul className="milestone-list">
-                            {dashboard.mcpStatus.resources.map((resItem) => (
-                              <li key={resItem}>{resItem}</li>
-                            ))}
-                          </ul>
-                        </>
-                      ) : null}
-                    </div>
-
-                    <div className="mcp-config-box">
-                      <div className="mcp-config-box__head">
-                        <strong>标准 MCP 客户端接入配置（stdio）</strong>
-                        <button
-                          type="button"
-                          className="btn btn--sm btn--primary"
-                          onClick={() => {
-                            const text = dashboard?.mcpStatus?.clientConfigJson || '';
-                            if (text && navigator.clipboard?.writeText) {
-                              navigator.clipboard.writeText(text).then(() => {
-                                setMcpCopied(true);
-                                setTimeout(() => setMcpCopied(false), 2200);
-                              });
-                            }
-                          }}
-                        >
-                          {mcpCopied ? '已复制 JSON！' : '复制配置 JSON'}
-                        </button>
-                      </div>
-                      <pre className="mcp-config-pre">
-                        {dashboard?.mcpStatus?.clientConfigJson || ''}
-                      </pre>
-                      <p className="muted-text" style={{ margin: 0, fontSize: 12.5 }}>
-                        终端一键实测命令：<code>{dashboard?.mcpStatus?.verifyCommand || 'npm run mcp:verify'}</code>
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2. 可选外部标准大模型兼容接口配置 */}
-                <form className="dev-ext-section" onSubmit={(e) => handleSaveSettings(e, false)}>
-                  <div className="stats-section-head">
-                    <div>
-                      <h3 className="section-subtitle">可选外部大模型兼容接口</h3>
-                      <p className="muted-text">
-                        默认免 Key 离线运行；按需填写兼容接口地址与密钥后，密钥仅存本地 SQLite、绝不明文回传前端。
-                      </p>
-                    </div>
-                    <span className={`pill ${hasApiKey ? 'pill--sage' : 'pill--neutral'}`}>
-                      {hasApiKey ? '已保存本地密钥' : '默认免 Key 离线运行'}
-                    </span>
-                  </div>
-
-                  <div className="llm-config-grid">
-                    <label className="plan-field">
-                      <span>默认 AI 串词与教练引擎</span>
-                      <select
-                        className="text-input"
-                        value={aiMode}
-                        onChange={(e) => setAiMode(e.target.value)}
-                      >
-                        <option value="builtin">内置免 Key 引擎（离线秒出，推荐）</option>
-                        <option value="custom_llm">标准大模型兼容接口（需右侧配置）</option>
-                      </select>
-                    </label>
-
-                    <label className="plan-field">
-                      <span>兼容接口地址（Base URL）</span>
-                      <input
-                        type="url"
-                        className="text-input"
-                        placeholder="https://api.example.com/v1"
-                        value={llmBaseUrl}
-                        onChange={(e) => setLlmBaseUrl(e.target.value)}
-                      />
-                    </label>
-
-                    <label className="plan-field">
-                      <span>模型名称（Model）</span>
-                      <input
-                        type="text"
-                        className="text-input"
-                        placeholder="例如 chat-model"
-                        value={llmModel}
-                        onChange={(e) => setLlmModel(e.target.value)}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="llm-config-grid" style={{ marginTop: 12 }}>
-                    <label className="plan-field">
-                      <span>接口密钥（API Key，只写不回显）</span>
-                      <input
-                        type="password"
-                        className="text-input"
-                        placeholder={hasApiKey ? '已保存密钥，留空不变' : '留空则用内置免 Key 引擎'}
-                        value={llmApiKey}
-                        onChange={(e) => setLlmApiKey(e.target.value)}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="llm-config-actions" style={{ marginTop: 14 }}>
-                    <button type="submit" className="btn btn--primary" disabled={saving}>
-                      {saving ? '保存中...' : '保存接口配置'}
-                    </button>
-                    {hasApiKey ? (
-                      <button
-                        type="button"
-                        className="btn btn--danger-soft"
-                        disabled={saving}
-                        onClick={(e) => handleSaveSettings(e, true)}
-                      >
-                        清除已保存密钥
-                      </button>
-                    ) : null}
-                  </div>
-                </form>
-              </div>
-            </details>
-          ) : null}
-        </div>
-      )}
+          </button>
+        ) : null}
+      </div>
     </section>
   );
 }

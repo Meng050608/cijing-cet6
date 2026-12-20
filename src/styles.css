@@ -3161,8 +3161,8 @@ input {
     gap: 10px;
   }
 
-  .hero-badges,
-  .hero-desc {
+  .hero-banner .hero-badges,
+  .hero-banner .hero-desc {
     display: none;
   }
 
@@ -4202,4 +4202,311 @@ input {
 
 .dev-ext-section + .dev-ext-section {
   border-top: 1px dashed var(--border-subtle);
+}
+
+/* ===== v3.3 全站统一“一屏主页 + 独立子页 + 沉浸单题”原生移动架构 ===== */
+.page-hub-stack {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.compact-hub-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.compact-hub-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.compact-hub-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+
+.compact-hub-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.compact-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.compact-mini-stat {
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.compact-mini-stat span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.compact-mini-stat strong {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.compact-kpi-2x2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.compact-kpi-tile {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-shadow: var(--shadow-card);
+}
+
+.compact-kpi-tile span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.compact-kpi-tile strong {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.compact-kpi-tile small {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.hub-entry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hub-entry-row {
+  width: 100%;
+  text-align: left;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 13px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  color: inherit;
+  transition: border-color 0.16s ease, transform 0.12s ease;
+}
+
+.hub-entry-row:hover {
+  border-color: var(--brand);
+}
+
+.hub-entry-row:active {
+  transform: scale(0.99);
+}
+
+.hub-entry-row__left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hub-entry-row__left strong {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-main);
+}
+
+.hub-entry-row__left span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.hub-entry-row__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.hub-entry-chevron {
+  font-size: 18px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.subpage-shell {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.subpage-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0 4px;
+}
+
+.subpage-topbar__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+/* 沉浸单题作答（填空 / 错词专项重练） */
+.immersive-quiz-stage {
+  max-width: 620px;
+  width: 100%;
+  margin: 0 auto;
+  min-height: calc(100dvh - 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 6px 0 14px;
+}
+
+.immersive-quiz-card {
+  flex: 1;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 16px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.immersive-quiz-sentence {
+  font-size: 17px;
+  line-height: 1.68;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.immersive-quiz-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+/* 划词精读底部弹层（点击微短文高亮词弹出，不再藏在文章最底部） */
+.word-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 34, 30, 0.42);
+  z-index: 120;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+.word-sheet-card {
+  width: 100%;
+  max-width: 560px;
+  max-height: 82dvh;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border-radius: 20px;
+  padding: 18px 18px 20px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 760px) {
+  .word-sheet-backdrop {
+    align-items: center;
+  }
+}
+
+.topic-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.topic-compact-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.topic-compact-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.topic-compact-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  display: flex;
+}
+
+.passage-word-token {
+  display: inline;
+  border: none;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 650;
+  padding: 1px 5px;
+  margin: 0 1px;
+  border-radius: 6px;
+  border-bottom: 1.5px solid rgba(30, 91, 76, 0.35);
+  cursor: pointer;
+}
+
+.passage-word-token--active {
+  background: var(--brand);
+  color: #fff;
+  border-bottom-color: var(--brand);
 }

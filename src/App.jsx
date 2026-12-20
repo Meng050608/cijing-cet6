@@ -66,15 +66,13 @@ export default function App() {
   const [summary, setSummary] = useState(null);
   const [statusError, setStatusError] = useState('');
   const [practiceSeedWordIds, setPracticeSeedWordIds] = useState([]);
-  const [immersiveStudy, setImmersiveStudy] = useState(false);
+  const [immersiveMode, setImmersiveMode] = useState(false);
 
   useEffect(() => {
     const onHashChange = () => {
       const nextRoute = getRouteFromHash();
       setRoute(nextRoute);
-      if (nextRoute !== 'learn') {
-        setImmersiveStudy(false);
-      }
+      setImmersiveMode(false);
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -131,14 +129,12 @@ export default function App() {
     if (Array.isArray(options.seedWordIds) && options.seedWordIds.length > 0) {
       setPracticeSeedWordIds(options.seedWordIds);
     }
-    if (nextKey !== 'learn') {
-      setImmersiveStudy(false);
-    }
+    setImmersiveMode(false);
     window.location.hash = `#/${nextKey}`;
     window.scrollTo(0, 0);
   }, []);
 
-  const isImmersive = route === 'learn' && immersiveStudy;
+  const isImmersive = immersiveMode;
 
   return (
     <div className={`app-shell ${isImmersive ? 'app-shell--immersive' : ''}`}>
@@ -201,7 +197,7 @@ export default function App() {
           <LearnPage
             summary={summary}
             immersive={isImmersive}
-            onImmersiveChange={setImmersiveStudy}
+            onImmersiveChange={setImmersiveMode}
             onSummaryUpdate={handleSummaryUpdate}
             onNavigate={navigate}
           />
@@ -218,12 +214,14 @@ export default function App() {
               <PracticePage
                 summary={summary}
                 seedWordIds={practiceSeedWordIds}
+                onImmersiveChange={setImmersiveMode}
                 onSummaryUpdate={handleSummaryUpdate}
                 onNavigate={navigate}
               />
             ) : route === 'mistakes' ? (
               <MistakesPage
                 summary={summary}
+                onImmersiveChange={setImmersiveMode}
                 onSummaryUpdate={handleSummaryUpdate}
                 onNavigate={navigate}
               />
