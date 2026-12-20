@@ -544,7 +544,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
               <input
                 type="search"
                 className="text-input"
-                placeholder="检索错词英文或中文..."
+                placeholder="搜错词英文或中文"
                 value={search}
                 maxLength={50}
                 onChange={(e) => setSearch(e.target.value)}
@@ -596,7 +596,7 @@ export default function MistakesPage({ summary, onSummaryUpdate, onNavigate }) {
                       className={`chip ${topic === t ? 'chip--active' : ''}`}
                       onClick={() => setTopic(t)}
                     >
-                      {t}
+                      {t === '全部' ? '全部分类' : t}
                     </button>
                   ))}
                 </div>

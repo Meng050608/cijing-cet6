@@ -760,7 +760,7 @@ export default function PracticePage({
                         });
                       }}
                     >
-                      {t}
+                      {t === '全部' ? '全部分类' : t}
                     </button>
                   ))}
                 </div>
@@ -1043,7 +1043,7 @@ export default function PracticePage({
                           <input
                             type="text"
                             className="text-input quiz-spell-input"
-                            placeholder="输入契合六级语境的英文单词..."
+                            placeholder="输入英文单词"
                             value={currentVal}
                             autoComplete="off"
                             spellCheck="false"
@@ -1180,8 +1180,8 @@ export default function PracticePage({
                       className="text-input"
                       placeholder={
                         hasSavedApiKey
-                          ? '已保存密钥，留空则保持原密钥不变'
-                          : '输入密钥，仅存本地 data/cijing.db'
+                          ? '已保存密钥，留空不变'
+                          : '输入密钥（仅存本地）'
                       }
                       value={llmApiKeyInput}
                       onChange={(e) => setLlmApiKeyInput(e.target.value)}
@@ -1295,7 +1295,7 @@ export default function PracticePage({
                     <input
                       type="search"
                       className="text-input"
-                      placeholder="按英文或中文释义检索词库..."
+                      placeholder="搜英文单词或中文释义"
                       value={pickerSearch}
                       onChange={(e) => setPickerSearch(e.target.value)}
                     />
@@ -1307,7 +1307,7 @@ export default function PracticePage({
                           className={`chip ${pickerTopic === t ? 'chip--active' : ''}`}
                           onClick={() => setPickerTopic(t)}
                         >
-                          {t}
+                          {t === '全部' ? '全部分类' : t}
                         </button>
                       ))}
                     </div>

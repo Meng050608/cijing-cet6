@@ -489,7 +489,7 @@ export default function StatsPage({ summary, onSummaryUpdate, onNavigate }) {
                 <input
                   type="password"
                   className="text-input"
-                  placeholder={hasApiKey ? '已保存本地密钥，留空则保持不变' : '留空即可使用内置免 Key 引擎'}
+                  placeholder={hasApiKey ? '已保存密钥，留空不变' : '留空则用内置免 Key 引擎'}
                   value={llmApiKey}
                   onChange={(e) => setLlmApiKey(e.target.value)}
                 />

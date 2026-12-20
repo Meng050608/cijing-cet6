@@ -1007,7 +1007,7 @@ export default function LearnPage({
             onClick={() => setActiveTab('catalog')}
           >
             <span className="hub-search-trigger__placeholder">
-              查词与词库 · 搜六级词一键插队优先背
+              查词与词库 · 搜词一键插队优先背
             </span>
             <span className="hub-search-trigger__tag">查词</span>
           </button>

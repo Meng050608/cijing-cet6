@@ -527,7 +527,7 @@ export default function WordCatalogPanel({
             type="search"
             className="text-input catalog-search-input"
             maxLength={50}
-            placeholder="搜六级大纲单词或中文释义（支持一键插队）..."
+            placeholder="搜英文单词或中文释义"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -732,8 +732,8 @@ export default function WordCatalogPanel({
       ) : (
         <div className="word-list-card">
           <div className="card-head">
-            <h2>{hasSearch ? `六级大纲匹配（${totalFiltered} 词）` : `六级大纲词库（${totalFiltered} 词）`}</h2>
-            <span className="muted-text">点单词看详情 · {words.length}/{totalFiltered}</span>
+            <h2>{hasSearch ? `搜索结果 (${totalFiltered})` : `六级词库 (${totalFiltered})`}</h2>
+            <span className="muted-text">已展示 {words.length}/{totalFiltered}</span>
           </div>
           <ul className="word-list word-list--page">
             {words.map((item) => {
