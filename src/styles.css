@@ -3989,3 +3989,66 @@ input {
     justify-content: center;
   }
 }
+
+/* ==================== 词库两级视图（紧凑列表页 -> 独立单词详情页） ==================== */
+.catalog-toolbar-compact {
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+.catalog-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.catalog-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+
+.catalog-search-bar .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.catalog-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.catalog-filter-drawer {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.word-list--page {
+  max-height: none;
+  overflow: visible;
+}
+
+.word-row__chevron {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.catalog-detail-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 2px 2px;
+}
+
+.catalog-detail-bar__nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
