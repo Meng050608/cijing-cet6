@@ -93,6 +93,13 @@ export default function LearnPage({
   const requeueCountRef = useRef({});
   const touchStartRef = useRef(null);
   const browserMode = isBrowserStandaloneMode();
+  const [hideRecallTip, setHideRecallTip] = useState(() => {
+    try {
+      return window.localStorage.getItem('cijing_hide_recall_tip') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -827,6 +834,30 @@ export default function LearnPage({
                   </span>
                 )}
               </div>
+
+              {/* 揭晓前在留白区温和呈现设计理念（可点“知道了”关闭，不重复打扰） */}
+              {!isRevealed && !hideRecallTip ? (
+                <div className="recall-philosophy-note">
+                  <div className="recall-philosophy-note__head">
+                    <strong>高效记词设计 · 为何不设四个中文选项？</strong>
+                    <button
+                      type="button"
+                      className="recall-philosophy-note__close"
+                      onClick={() => {
+                        setHideRecallTip(true);
+                        try {
+                          window.localStorage.setItem('cijing_hide_recall_tip', '1');
+                        } catch {}
+                      }}
+                    >
+                      知道了
+                    </button>
+                  </div>
+                  <p>
+                    背新词时不认识词义，摆四个选项只能瞎猜浪费时间。先结合例句默想再点「查看释义」，完全不认识直接点「回炉」零内耗看解析；真正的四选一检验留给背完后的「语境实战」。
+                  </p>
+                </div>
+              ) : null}
 
               {/* 揭晓后的紧凑释义与词根助记 */}
               {isRevealed ? (
